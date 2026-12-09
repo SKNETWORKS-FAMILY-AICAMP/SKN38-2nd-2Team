@@ -1,0 +1,34 @@
+{
+  "model": "xgb_base",
+  "components": {
+    "xgb_base": 1.0
+  },
+  "columns": {
+    "xgb_base": [
+      "last_plan_days",
+      "cancel_ratio",
+      "last_ok_renew",
+      "daily_plan_price",
+      "is_discounted",
+      "tx_cnt",
+      "tenure_days",
+      "registered_via",
+      "city",
+      "secs_7d_sum",
+      "secs_7d_mean",
+      "secs_14d_sum",
+      "secs_14d_mean",
+      "secs_30d_sum",
+      "secs_30d_mean",
+      "secs_trend_14d",
+      "days_since_last_log",
+      "ration_almost",
+      "ratio_25",
+      "unique_mean",
+      "total_day",
+      "monthly_total_sec_mean"
+    ]
+  },
+  "threshold": 0.23658215999603271,
+  "feature_version": "sample_set@bc903a4c"
+}

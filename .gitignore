@@ -1,0 +1,25 @@
+# ── 환경 ──
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+.idea/
+.claude/
+.env
+.streamlit/secrets.toml
+
+# ── 데이터: 용량·캐글 약관 때문에 드라이브로 공유, 변수 생성 코드(*.py)만 올림 ──
+data/*
+!data/*.py
+
+# ── 결과: sample_set만 올림 (xgb·rf 모델 파일 포함 → 클론 후 바로 앱 실행) ──
+results/*
+!results/sample_set/
+results/sample_set/kaggle/
+results/sample_set/send_log.json
+results/sample_set/3_final_dry/
+
+# ── 리허설 결과 · 개인 스터디 ──
+*_dry*
+study/
