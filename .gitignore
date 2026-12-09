@@ -13,10 +13,13 @@ __pycache__/
 data/*
 !data/*.py
 
-# ── 결과: sample_set만 올림 (xgb·rf 모델 파일 포함 → 클론 후 바로 앱 실행) ──
+# ── 결과: sample_set만 올림 ──
 results/*
 !results/sample_set/
 results/sample_set/kaggle/
+# 모델·예측 파일: 이미 올린 xgb·rf만 유지, 새로 생기는 파일은 드라이브 (최종 교체 시 PM이 git add -f)
+results/sample_set/_models/
+results/sample_set/_preds/
 results/sample_set/send_log.json
 results/sample_set/3_final_dry/
 
