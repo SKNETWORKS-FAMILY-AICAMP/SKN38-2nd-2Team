@@ -10,22 +10,161 @@
 
 ---
 
-## 빠른 시작
+## 팀 · 역할
+
+| 이름 | 역할 | 브랜치 |
+|---|---|---|
+| 김예준 | **PM** (일정 · 업무 분배 · PR 검토 · 병합) · XGBoost · 랜덤 포레스트 모델링 · 모델 통합 (비교 · 최종 선정) | `feature/xgb` · `feature/rf` |
+| 한기현 | 로지스틱 회귀 모델링 · **인공지능 학습 결과서** 작성 | `feature/logreg` |
+| 노지훈 | **데이터 수집 · 전처리 · EDA (주 담당)** · LightGBM 모델링 | `feature/data` · `feature/lgbm` |
+| 이현지 | 데이터 전처리 · EDA 보조 · **인공지능 데이터 전처리 결과서** 작성 | `feature/data` |
+| 이승화 | Streamlit 화면 구조 설계 · 기능 개발 · 발표 자료(PPT) 흐름 구성 | `feature/app` |
+
+> 처음이면 아래 ** GitHub 협업 → 처음 한 번 설정**부터 따라 하기
+
+---
+
+## GitHub 협업
+
+**핵심**: 내 브랜치에서 작업 → push → PR → PM 확인 후 `main` 병합 → 전원 최신 코드 동기화
+
+<details>
+<summary><b>브랜치 구성</b></summary>
+
+<br>
+
+| 브랜치 | 업무 | 담당 |
+|---|---|---|
+| `main` | 공통 기준 코드 · 최종 통합 | 직접 작업 X · PR 병합으로만 변경 |
+| `feature/xgb` | XGBoost | 김예준 |
+| `feature/rf` | 랜덤 포레스트 | 김예준 |
+| `feature/logreg` | 로지스틱 회귀 · 학습 결과서 | 한기현 |
+| `feature/lgbm` | LightGBM | 노지훈 |
+| `feature/data` | 데이터 수집 · 전처리 · EDA | 노지훈 · 이현지 |
+| `feature/app` | Streamlit 앱 | 이승화 |
+
+- 새 업무 생기면 브랜치 추가 (한 사람이 여러 개 가능): `git checkout main && git pull && git checkout -b feature/작업명`
+
+</details>
+
+<details>
+<summary><b>처음 한 번 설정</b> — 받기 → 설치 → 내 브랜치 → 데이터 → 실행 확인</summary>
+
+<br>
+
+**① 저장소 받기**
 
 ```bash
-git clone <저장소 주소> && cd kkbox-churn
+git clone https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN38-2nd-2Team.git
+cd SKN38-2nd-2Team
+```
+- 이미 폴더가 있으면 생략 → `git remote -v`로 연결만 확인
+
+**② 패키지 설치** (처음 · 패키지 없을 때만)
+
+```bash
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt    # macOS xgboost 에러 시: brew install libomp
 ```
 
-1. 드라이브에서 `sample_set.csv`, `sample_set_split.csv` 받아 `data/`에 넣기
-2. 실행
+**③ 내 브랜치로 이동** (한 번 바꾸면 계속 유지)
 
 ```bash
-python models/xgb.py --no-tune     # 모델 학습 (기본 데이터 = sample_set.csv)
-streamlit run app/app.py           # 앱 실행
+git checkout feature/내브랜치        # 예: git checkout feature/lgbm
 ```
+
+**④ 데이터 준비**
+- 공유 드라이브 `sample_set.csv` → `data/` 폴더에 저장
+- 분할 파일 `sample_set_split.csv`는 첫 실행 때 자동 생성 (누가 만들어도 동일)
+
+**⑤ 실행 확인**
+
+```bash
+python models/xgb.py --no-tune --dry   # 리허설 학습 (에러 없으면 OK)
+streamlit run app/app.py               # 앱 실행
+```
+
+</details>
+
+<details>
+<summary><b>매일 작업 루틴</b> — 시작 전 pull · 작업 후 push</summary>
+
+<br>
+
+**① 시작 전: 최신 코드 반영**
+
+```bash
+git branch                    # * 표시가 내 브랜치인지 확인 (VS Code 왼쪽 아래에도 보임)
+git checkout feature/내브랜치   # 내 브랜치가 아닐 때만
+git pull origin main          # main 최신 내용을 내 브랜치에 반영
+```
+
+**② 작업 후: 업로드**
+
+```bash
+git add 수정한파일경로          # 올릴 파일만 선택 (git add . 금지)
+git status                    # 올라갈 파일 확인 (필수)
+git commit -m "업무: 작업 내용"
+git push
+```
+
+| 명령어 | 역할 |
+|---|---|
+| `git add` | 업로드할 파일 선택 |
+| `git status` | 변경 파일 확인 |
+| `git commit` | 변경 사항 기록 |
+| `git push` | GitHub에 업로드 |
+
+- 커밋 메시지: `업무: 작업 내용` (예: `lgbm: 튜닝 30회 + tx_cnt 제외 실험`)
+
+</details>
+
+<details>
+<summary><b>PR · 병합</b></summary>
+
+<br>
+
+1. GitHub에서 **Compare & pull request** 클릭
+2. 방향 확인: **`main` ← `feature/내브랜치`**
+3. 변경 내용 작성 후 PR 생성
+4. PM 확인 후 병합 → 디스코드 공지
+5. 공지 후 전원 `git pull origin main`
+
+</details>
+
+<details>
+<summary><b>규칙 · 파일 관리</b></summary>
+
+<br>
+
+**작업**
+- `main` 직접 push 금지 → 본인 브랜치에서 작업 후 PR로 병합
+- `common/`, `analysis/`, 다른 담당자 모델 파일 수정 금지 (변경 필요 시 PM에게 요청)
+- `SUMMARY.md` · `2_compare_*` · `3_final/` 커밋은 PM만
+- 데이터 변경은 `feature/data`에서만 → 팀 공지 + 공유 드라이브 업데이트
+
+**파일 관리**
+
+| 폴더 | 관리 |
+|---|---|
+| `data/` | GitHub 미업로드 · 드라이브 공유 |
+| `_models/` | 최종 모델(`xgb_base` · `rf_base`)만 GitHub · 개인 실험 모델은 개인 PC → 후보만 드라이브 |
+| `_preds/` | 최종 모델 예측만 GitHub · 나머지는 개인 PC → 후보만 드라이브 |
+
+</details>
+
+<details>
+<summary><b>변경 사항 공유 양식</b> — push 전 디스코드에 공유 후 push</summary>
+
+<br>
+
+```
+- 커밋 메시지 (변경 사항 요약) :
+- 변경될 파일 :
+```
+
+</details>
 
 ---
 
@@ -33,10 +172,10 @@ streamlit run app/app.py           # 앱 실행
 
 ```
 kkbox-churn/
-├── common/          팀 공통 규칙 (분할·CV·지표·학습 절차)        🔒 수정 금지 (팀 합의)
-├── models/          모델별 정의 logreg · lgbm · xgb · rf        ✏️ 담당자만, '수정 영역'만
-├── experiments/     담당자별 실험 노트북 · 보고서                ✏️ 담당자 자유
-├── analysis/        점검 · 비교 · 최종 · SHAP · 오분류 · 캐글 제출   ▶️ 실행만
+├── common/          팀 공통 규칙 (분할·CV·지표·학습 절차)         수정 금지 (팀 합의)
+├── models/          모델별 정의 logreg · lgbm · xgb · rf         담당자만, '수정 영역'만
+├── experiments/     담당자별 실험 노트북 · 보고서                 담당자 자유
+├── analysis/        점검 · 비교 · 최종 · SHAP · 오분류 · 캐글 제출    실행만
 ├── notebooks/       integration.ipynb (점검 → 비교 → 최종)
 ├── app/             Streamlit 앱 (app.py · core.py · views/ 5개 메뉴)
 ├── data/            변수 생성 코드만 (data_load.py · Sampling.py) ※ 데이터 파일은 드라이브
@@ -48,7 +187,7 @@ kkbox-churn/
 
 ---
 
-## 📊 데이터
+## 데이터
 
 <details>
 <summary><b>원본 데이터</b> — Kaggle WSDM KKBox Churn Prediction (4개 테이블)</summary>
@@ -77,14 +216,14 @@ kkbox-churn/
 
 | 변수 | 뜻 | 사용 |
 |---|---|---|
-| `payment_method_id` | 결제 수단 코드 | – |
-| `payment_plan_days` | 요금제 기간 (일) | ✅ |
-| `plan_list_price` | 요금제 정가 (NT$) | ✅ |
-| `actual_amount_paid` | 실결제액 (NT$) | ✅ |
-| `is_auto_renew` | 자동갱신 여부 | ✅ |
-| `transaction_date` | 거래일 | ✅ |
-| `membership_expire_date` | 멤버십 만료일 | ✅ 정렬용 |
-| `is_cancel` | 해지 거래 여부 | ✅ |
+| `payment_method_id` | 결제 수단 코드 | X |
+| `payment_plan_days` | 요금제 기간 (일) | O |
+| `plan_list_price` | 요금제 정가 (NT$) | O |
+| `actual_amount_paid` | 실결제액 (NT$) | O |
+| `is_auto_renew` | 자동갱신 여부 | O |
+| `transaction_date` | 거래일 | O |
+| `membership_expire_date` | 멤버십 만료일 | O (정렬용) |
+| `is_cancel` | 해지 거래 여부 | O |
 
 </details>
 
@@ -93,11 +232,11 @@ kkbox-churn/
 
 | 변수 | 뜻 | 사용 |
 |---|---|---|
-| `city` | 도시 코드 | ✅ |
-| `bd` | 나이 (0·음수·1000 이상 등 이상치 많음) | – |
-| `gender` | 성별 (결측 많음) | – |
-| `registered_via` | 가입 경로 코드 | ✅ |
-| `registration_init_time` | 가입일 | ✅ |
+| `city` | 도시 코드 | O |
+| `bd` | 나이 (0·음수·1000 이상 등 이상치 많음) | X |
+| `gender` | 성별 (결측 많음) | X |
+| `registered_via` | 가입 경로 코드 | O |
+| `registration_init_time` | 가입일 | O |
 
 </details>
 
@@ -106,14 +245,14 @@ kkbox-churn/
 
 | 변수 | 뜻 | 사용 |
 |---|---|---|
-| `date` | 청취 날짜 | ✅ |
-| `num_25` | 곡 길이 25% 미만 재생한 곡 수 | ✅ |
-| `num_50` | 25~50% 재생 | ✅ 분모 |
-| `num_75` | 50~75% 재생 | ✅ 분모 |
-| `num_985` | 75~98.5% 재생 | ✅ |
-| `num_100` | 98.5% 이상 재생 | ✅ |
-| `num_unq` | 고유 곡 수 | ✅ |
-| `total_secs` | 총 재생 시간 (초, 0~86400으로 자름) | ✅ |
+| `date` | 청취 날짜 | O |
+| `num_25` | 곡 길이 25% 미만 재생한 곡 수 | O |
+| `num_50` | 25~50% 재생 | O (분모) |
+| `num_75` | 50~75% 재생 | O (분모) |
+| `num_985` | 75~98.5% 재생 | O |
+| `num_100` | 98.5% 이상 재생 | O |
+| `num_unq` | 고유 곡 수 | O |
+| `total_secs` | 총 재생 시간 (초, 0~86400으로 자름) | O |
 
 </details>
 
@@ -127,7 +266,7 @@ kkbox-churn/
 | 항목 | 내용 |
 |---|---|
 | 회원 | 100,000명 · 이탈 6,597명 (6.6%) · 결측 없음 · `msno` 없음 (행 번호 = 회원 ID) |
-| 분할 | `sample_set_split.csv` 고정 · train 70,000 / test 30,000 (층화 7:3) |
+| 분할 | train 70,000 / test 30,000 (층화 7:3, `random_state=42`) · 첫 실행 때 `common/data.py`가 `sample_set_split.csv` 자동 생성 → 누가 만들어도 동일 |
 | 기준일 | **2017-02-28** 이날까지의 거래·로그만 사용 (가입 기간만 2017-03-01 기준) |
 | 생성 코드 | `data/data_load.py` 원본 4개 테이블 → 변수 추출 · `data/Sampling.py` 층화추출·저장 |
 | SHAP | 최종 모델 xgb_base 평균 \|SHAP\| 순위 |
@@ -160,7 +299,7 @@ kkbox-churn/
 
 ---
 
-## 🤖 모델링
+## 모델링
 
 <details>
 <summary><b>공통 기준</b> — 모든 모델이 같은 조건으로 비교됨 (<code>common/</code>)</summary>
@@ -169,7 +308,7 @@ kkbox-churn/
 
 | 항목 | 기준 |
 |---|---|
-| 분할 | `data/sample_set_split.csv` 고정 · train/test 층화 **7:3** |
+| 분할 | train/test 층화 **7:3** (`common/data.py`가 `data/sample_set_split.csv` 자동 생성·고정) |
 | CV | StratifiedKFold 5, shuffle, random_state 42 → 전원 같은 fold |
 | 튜닝 | Optuna, CV PR-AUC 최대화 (trial 0 = 기본값) |
 | 임계값 | OOF Recall ≥ 0.80 중 가장 높은 값 |
@@ -187,10 +326,10 @@ kkbox-churn/
 
 | 모델 | 담당 | 파일 | 상태 |
 |---|---|---|---|
-| XGBoost | 예준 | `models/xgb.py` | ✅ 기본값 완료 · **현재 최종 모델** |
-| 랜덤 포레스트 | 예준 | `models/rf.py` | ✅ 기본값 완료 |
-| 로지스틱 회귀 | 기현 | `models/logreg.py` | 기본 틀만 (실험 예정) |
-| LightGBM | 지훈 | `models/lgbm.py` | 기본 틀만 (실험 예정) |
+| XGBoost | 김예준 | `models/xgb.py` | 기본값 완료 · **현재 최종 모델** |
+| 랜덤 포레스트 | 김예준 | `models/rf.py` | 기본값 완료 |
+| 로지스틱 회귀 | 한기현 | `models/logreg.py` | 기본 틀만 (실험 예정) |
+| LightGBM | 노지훈 | `models/lgbm.py` | 기본 틀만 (실험 예정) |
 
 각자 `models/{모델}.py`의 **수정 영역**(DROP · BASE · space · make_model)과 `experiments/{모델}/`만 수정
 
@@ -243,16 +382,25 @@ kkbox-churn/
 |---|---|---|
 | `SUMMARY.md` | 전체 요약 (compare · final 실행 시 자동 갱신) | O |
 | `1_scores/*.json` | 실험별 점수 · 파라미터 | O |
-| `2_compare_*` | 전체 실험표 · 모델별 후보 | O (예준) |
-| `3_final/` | 최종 모델 test 점수 · 혼동행렬 · PR 곡선 · 앱용 정의 | O (예준) |
+| `2_compare_*` | 전체 실험표 · 모델별 후보 | O (PM) |
+| `3_final/` | 최종 모델 test 점수 · 혼동행렬 · PR 곡선 · 앱용 정의 | O (PM) |
 | `4_figures/` · `5_errors/` | SHAP 그림 · 오분류 분석 | O |
-| `_models/` · `_preds/` | 모델 파일 · 예측 확률 | xgb·rf만 O, 이후 실험은 드라이브 |
+| `_models/` · `_preds/` | 모델 파일 · 예측 확률 | 최종 모델만 O (아래 참고) |
+
+**모델 · 예측 파일 규칙**
+- **최종 모델 파일**: 팀 공용 기준 모델 (현재 `xgb_base` · `rf_base`) → GitHub 포함
+  - 앱이 이 파일로 화면 생성 → 클론 + `sample_set.csv`만 있으면 앱 바로 실행
+  - 개인정보 없음 (모델 구조 · 행 번호 · 확률만)
+- **실험 파일**: 각자 실험 중 새로 생기는 `.pkl` · `.parquet` → GitHub 자동 제외 (`.gitignore`)
+  - `git add` 해도 안 올라감
+  - 후보 실험만 드라이브 공유 → 앙상블 · 최종 비교에 사용
+- **최종 모델 교체**: PM이 GitHub 반영 (`git add -f`) + 디코 공지 → 전원 `git pull origin main`
 
 </details>
 
 ---
 
-## 🖥️ Streamlit 앱
+## Streamlit 앱
 
 <details>
 <summary><b>메뉴 5개</b> — 현황 파악 → 위험 회원 → 원인 → 리텐션 실행</summary>
@@ -309,27 +457,5 @@ kkbox-churn/
 
 - 발송은 CRM 미연동 → `send_log.json`에 기록만 저장 (git 제외)
 - 페이지별 상세: [docs/APP_GUIDE.md](docs/APP_GUIDE.md)
-
-</details>
-
----
-
-## 🤝 GitHub 규칙
-
-<details>
-<summary><b>브랜치 · PR</b></summary>
-
-<br>
-
-```bash
-git pull origin main                      # 작업 전 최신화
-git checkout -b feature/lgbm              # 내 브랜치 (feature/logreg, feature/app ...)
-git add models/lgbm.py experiments/lgbm/  # 내 파일만 골라서 (git add . 금지)
-git commit -m "lgbm: 튜닝 + 변수 제외 실험"
-git push -u origin feature/lgbm           # → GitHub에서 Pull Request → 예준 확인 후 병합
-```
-
-- `main` 직접 push 금지 · `SUMMARY.md` · `2_compare_*` · `3_final/`은 예준만 커밋
-- `data/`, `_models/`, `_preds/`는 자동 제외 → 드라이브 공유
 
 </details>
