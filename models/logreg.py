@@ -17,7 +17,7 @@ from common.train import cli
 # ── 수정 영역: NAME, DROP, BASE, space, make_model ──
 NAME = "logreg"
 DROP = []  # 제외할 변수 (변수 선택 실험, 예: ["tx_cnt"])
-BASE = {"C": 1.0, "class_weight": None}
+BASE = {"C": 0.1, "penalty": "l1", "solver": "liblinear", "class_weight": None}
 
 
 def space(t):
