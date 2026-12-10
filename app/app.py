@@ -4,9 +4,9 @@
 
 메뉴 (core.MENU · 사이드바) → 페이지 (app/views/)   ※ 페이지별 정리: docs/APP_GUIDE.md
   01 이탈 현황 대시보드      dashboard  전체 이탈률 · 위험 등급 분포 · 주요 원인 · 영향 변수 · 리텐션 발송 현황
-  02 이탈 위험 회원 관리     risk_list  위험 회원 목록 · 필터 · CSV · 선택 → 진단/액션
+  02 이탈 원인 및 패턴 분석  patterns   그룹별·구간별 이탈률 · 가설 검증표
+  03 이탈 위험 회원 관리     risk_list  위험 회원 목록 · 필터 · CSV · 선택 → 진단/액션
                              diagnose   회원 상세 진단: 확률 · 유지 회원 비교 · SHAP 요인 · 대책 · 값 바꿔 보기
-  03 이탈 원인 및 패턴 분석  patterns   그룹별·구간별 이탈률 · 가설 검증표
   04 리텐션 전략 및 캠페인   action     원인별 대상 → 대책 → 메시지 생성 · 수정 → 점검 → 발송(기록)
                              campaign   대상 범위 · 비용 · 회복률 → 예상 순이익 · 수단별 추천 범위
   05 모델 관리 (관리자)      models     모델별 성능 · 최종 모델 test 결과 · 실험·하이퍼파라미터
@@ -22,15 +22,15 @@ st.markdown(core.CSS, unsafe_allow_html=True)
 
 # ── 페이지 등록 ──  (메뉴 묶음 = core.MENU)
 PAGES = [st.Page("views/dashboard.py", title="이탈 현황", icon=":material/dashboard:", default=True),
+         st.Page("views/patterns.py", title="이탈 패턴 분석", icon=":material/insights:"),
          st.Page("views/risk_list.py", title="위험 회원 목록", icon=":material/group:"),
          st.Page("views/diagnose.py", title="회원 상세 진단", icon=":material/person_search:", url_path="diagnose"),
-         st.Page("views/patterns.py", title="이탈 패턴 분석", icon=":material/insights:"),
          st.Page("views/action.py", title="리텐션 액션", icon=":material/lightbulb:"),
          st.Page("views/campaign.py", title="캠페인 예산", icon=":material/payments:"),
          st.Page("views/models.py", title="모델 성능 비교", icon=":material/model_training:", url_path="models")]
 st.session_state["pages"] = by = {p.title: p for p in PAGES}
 pg = st.navigation(PAGES, position="hidden")
-MENU_ICON = {"01": ":material/dashboard:", "02": ":material/group:", "03": ":material/insights:",
+MENU_ICON = {"01": ":material/dashboard:", "02": ":material/insights:", "03": ":material/group:",
              "04": ":material/campaign:", "05": ":material/model_training:"}
 
 # ── 사이드바: 브랜드 · 메뉴 (메뉴 = 첫 페이지로 이동, 하위 페이지는 각 페이지 상단 탭) ──
