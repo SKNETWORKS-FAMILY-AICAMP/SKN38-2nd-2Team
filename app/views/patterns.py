@@ -195,7 +195,7 @@ with c2, core.card("gap"):
         core.title("마지막 청취 후 경과일별 이탈률", "점선 = 전체 평균")
         g = pd.cut(X[gap], [-1, 3, 7, 14, np.inf], labels=["0~3일", "4~7일", "8~14일", "15일+"])
         rate_chart(y.groupby(g, observed=True).mean(), height=215)
-        st.markdown('<div class="note">ℹ️ 미접속 자체가 이탈은 아님. 실제 재구독하지 않은 회원의 만료 전 행동을 비교</div>',
+        st.markdown('<div class="note">미접속 자체가 이탈은 아님.</div>',
                     unsafe_allow_html=True)
 core.gap()
 

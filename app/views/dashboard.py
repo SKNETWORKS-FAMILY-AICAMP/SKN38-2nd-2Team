@@ -1,5 +1,5 @@
 """이탈 현황 대시보드 (첫 화면): 전체 이탈률 · 위험 등급 분포 · 등급별 실제 이탈률 · 주요 원인 · 영향 변수 · 리텐션 발송 현황
-상단 위험 등급 = test 예측 기준 / 하단 예측 신호 = 전체 회원 기준 / 실제 이탈률 = 정답 실측
+위험 등급과 예측 신호 = 전체 회원 기준 / 실제 이탈률 = 정답 실측
 """
 from html import escape
 
@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 from app import ai_message as AI
 from app import core
+from common.evaluate import threshold_at_recall
 
 SIGNAL_GROUPS = {
     "auto": "자동갱신 꺼짐·해지",
@@ -48,7 +49,6 @@ SIGNAL_CSS = f"""
 .signals .rank:nth-child(2) {--signal-fill:var(--signal-cyan)}
 .signals .rank:nth-child(3) {--signal-fill:var(--signal-blue)}
 .signals thead .rank, .signals .rank-best {color:var(--signal-emphasis)}
-.signals .scale {display:flex; justify-content:space-between; gap:.1rem; margin-top:.25rem; font-weight:400}
 .signals .signal-track {height:6px; background:#E6EEF3; border-radius:8px; margin-top:.3rem}
 .signals .signal-fill {display:block; height:100%; background:var(--signal-fill,var(--signal-cyan)); border-radius:inherit}
 .signals .signal-list {margin:0; padding:0; list-style:none}
@@ -60,12 +60,15 @@ SIGNAL_CSS = f"""
 
 
 @st.cache_data(show_spinner="예측 신호 집계 중…")
-def signal_summary(data_name, model):
+def dashboard_summary(data_name, model):
     data = core._load(data_name)
     features = pd.concat([data["X_tr"], data["X_te"]])
     observed = pd.concat([data["y_tr"], data["y_te"]])
-    # 전체 회원을 동일한 최종 모델과 중위험 임계값으로 분류한다.
-    risk = features.loc[core.predict_rows(data, features) >= data["mid"]]
+    cutoff = threshold_at_recall(data["y_tr"], data["p_oof"], 0.90)
+    probabilities = core.predict_rows(data, features)
+    tiers = pd.Series(core.tier(data, probabilities), index=features.index)
+    retained_risk_count = int(((probabilities >= cutoff) & observed.eq(0)).sum())
+    risk = features.loc[tiers.isin(["고위험", "중위험"])]
     counts = pd.DataFrame(0, index=list(SIGNAL_GROUPS), columns=[1, 2])
     if not risk.empty:
         signals = core.contrib(data, risk)
@@ -79,7 +82,7 @@ def signal_summary(data_name, model):
     top = pd.Series(dtype=float)
     if not churned.empty:
         top = core.contrib(data, churned).clip(lower=0).mean().loc[lambda s: s.gt(0)].nlargest(8)
-    return len(risk), counts, len(churned), top
+    return cutoff, retained_risk_count, tiers, counts, len(churned), top
 
 
 def signal_bar(fraction):
@@ -89,10 +92,10 @@ def signal_bar(fraction):
 
 def risk_signal_table(counts):
     totals = counts.sum()
-    peaks = counts.max()
-    scale = '<small class="scale" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></small>'
+    visible_counts = counts.drop(index="etc")
+    peaks = visible_counts.max()
     rows = []
-    for group, row in counts.iterrows():
+    for group, row in visible_counts.iterrows():
         cells = []
         for rank, count in row.items():
             share = count / totals[rank] if totals[rank] else 0
@@ -103,7 +106,7 @@ def risk_signal_table(counts):
         rows.append(f'<tr><th scope="row">{SIGNAL_GROUPS[group]}</th>{"".join(cells)}</tr>')
     return (f'<table aria-label="위험 신호 순위별 비중과 인원"><colgroup><col style="width:38%"><col><col></colgroup>'
             f'<thead><tr><th scope="col" style="text-align:left">위험 신호</th>'
-            f'<th scope="col" class="rank">1순위{scale}</th><th scope="col" class="rank">2순위{scale}</th></tr></thead>'
+            '<th scope="col" class="rank">1순위</th><th scope="col" class="rank">2순위</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table>')
 
 
@@ -112,30 +115,37 @@ PAGES = st.session_state["pages"]
 if st.query_params.get("msno"):  # 예전 진단 링크 (/?msno=…) → 상세 진단
     st.switch_page(PAGES["회원 상세 진단"])
 
-p, y = D["p_te"], D["y_te"]
-yA = pd.concat([D["y_tr"], y])
-T = pd.Series(core.tier(D, p.values), index=p.index)
-n, nh, nm = len(p), int((T == "고위험").sum()), int((T == "중위험").sum())
-r = D["report"]["test"]
+yA = pd.concat([D["y_tr"], D["y_te"]])
+cutoff, retained_risk_count, T, counts, churn_count, top = dashboard_summary(D["data"], D["name"])
+cnt = T.value_counts()
+n, nh, nm = len(T), cnt.get("고위험", 0), cnt.get("중위험", 0)
+base_rate = yA.mean()
+risk_count = nh + nm
+churned_by_tier = yA.eq(1).groupby(T).sum()
 
 core.header("이탈 현황", "이탈 현황 요약",
-            f"전체 회원 {len(yA):,}명의 실제 이탈률 · test 회원 {n:,}명의 위험 등급 분포 · 주요 이탈 원인 · 리텐션 발송 현황",
+            f"전체 회원 {n:,}명 기준 실제 이탈률과 위험 등급 분포 · 주요 예측 신호 · 리텐션 발송 현황",
             "📊 첫 화면", nxt="이탈 위험 회원 관리")
 
 k = st.columns(4)
 with k[0]:
-    core.kpi("전체 이탈률 (실측)", f"{yA.mean():.1%}", f"회원 {len(yA):,}명 중 {int(yA.sum()):,}명 이탈")
+    core.kpi("전체 이탈률 (실측)", f"{base_rate:.1%}", f"회원 {n:,}명 중 {int(yA.sum()):,}명 이탈")
 with k[1]:
-    core.kpi("고위험 회원", f"{nh:,}명", f"test {n:,}명의 {nh / n:.1%} · 확률 {D['high']:.2f} 이상", core.RED)
+    core.kpi("고위험 회원", f"{nh:,}명",
+             f"전체 회원의 {nh / n:.1%}<br>이탈 예측 확률 {D['high']:.2%} 이상", core.RED)
 with k[2]:
-    core.kpi("중위험 회원", f"{nm:,}명", f"test의 {nm / n:.1%} · 확률 {D['mid']:.2f}~{D['high']:.2f}", core.AMBER)
+    core.kpi("중위험 회원", f"{nm:,}명",
+             f"전체 회원의 {nm / n:.1%}<br>이탈 예측 확률 {D['mid']:.2%} 이상~{D['high']:.2%} 미만", core.AMBER)
 with k[3]:
-    core.kpi("예측 모델 성능 (test)", f"PR-AUC {r['pr_auc']:.3f}", f"Recall {r['recall']:.0%} · Precision {r['precision']:.0%} · {D['name']}", core.CYAN)
+    core.kpi("이탈 위험 회원", f"{retained_risk_count:,}명",
+             f"이탈 예측 확률 {cutoff:.2%} 이상 · 실제 이탈자 제외<br>"
+             f"학습 교차검증 재현율 90% · 전체 회원의 {retained_risk_count / n:.1%}", core.CYAN)
 
-hit = y[T == "고위험"].mean()
+hit = yA[T == "고위험"].mean()
+hit_text = f"{hit:.0%}" if nh else "해당 없음"
 st.markdown(core.alert("danger", f"고위험 회원 {nh:,}명 · 우선 대응 대상",
-                       f"test 회원의 {nh / n:.1%} · 이 중 실제 이탈 비율 <b>{hit:.0%}</b> (실측) · "
-                       "위험 회원 목록에서 대상과 원인 확인 → 리텐션 액션에서 메시지 발송"), unsafe_allow_html=True)
+                       f"전체 회원의 {nh / n:.1%} · 이 중 실제 이탈 비율 <b>{hit_text}</b> (실측) · "
+                       "위험 회원 목록에서 대응 대상과 예측 신호 확인"), unsafe_allow_html=True)
 b = st.columns([1, 1, 3])
 if b[0].button("위험 회원 목록", icon=":material/group:", type="primary", width="stretch"):
     st.switch_page(PAGES["위험 회원 목록"])
@@ -146,18 +156,28 @@ core.gap()
 TIERS = ["고위험", "중위험", "저위험"]
 c1, c2 = st.columns(2)
 with c1, core.card("tier"):
-    core.title("위험 등급별 회원 분포", f"test 회원 {n:,}명 · 모델 이탈 확률 기준")
-    cnt = T.value_counts()
-    st.markdown("".join(core.bar(f"<b>{t}</b>", f"{cnt.get(t, 0):,}명 ({cnt.get(t, 0) / n:.1%})", cnt.get(t, 0) / n,
-                                 core.tier_color(t)) for t in TIERS), unsafe_allow_html=True)
+    groups = [("고위험 · 실제 이탈", churned_by_tier.get("고위험", 0), core.RED),
+              ("중위험 · 실제 이탈", churned_by_tier.get("중위험", 0), core.AMBER),
+              ("이탈 위험 회원", retained_risk_count, core.CYAN)]
+    distribution_total = sum(count for _, count, _ in groups)
+    core.title("위험 등급별 회원 분포", f"표시된 세 그룹 {distribution_total:,}명 기준 · 이탈 위험 회원은 교차검증 재현율 90% 기준")
+    if distribution_total:
+        # 누적 비중을 반올림한 뒤 차이를 구해 표시 비율의 합을 100.0%로 맞춘다.
+        cumulative = pd.Series([count for _, count, _ in groups]).cumsum()
+        endpoints = (cumulative * 1000 / distribution_total).round().astype(int)
+        shares = endpoints.diff().fillna(endpoints).div(1000)
+        st.markdown("".join(core.bar(f"<b>{label}</b>", f"{count:,}명 ({share:.1%})", share, color)
+                            for (label, count, color), share in zip(groups, shares)), unsafe_allow_html=True)
+    else:
+        st.caption("표시된 세 그룹에 해당하는 회원이 없습니다.")
 with c2, core.card("rate"):
-    core.title("위험 등급별 실제 이탈률", f"test 정답 실측 · 세로선 = 전체 평균 {y.mean():.1%}")
-    rate = y.groupby(T).mean()
-    st.markdown("".join(core.bar(f"<b>{t}</b>", f"{rate.get(t, 0):.1%}", rate.get(t, 0), core.tier_color(t), y.mean())
+    core.title("위험 등급별 실제 이탈률", f"전체 회원 {n:,}명 실측 · 세로선 = 전체 평균 {base_rate:.1%}")
+    rate = yA.groupby(T).mean()
+    st.markdown("".join(core.bar(f"<b>{t}</b>", f"{rate[t]:.1%}" if t in rate else "해당 없음",
+                                 rate.get(t, 0), core.tier_color(t), base_rate)
                         for t in TIERS), unsafe_allow_html=True)
 core.gap()
 
-risk_count, counts, churn_count, top = signal_summary(D["data"], D["name"])
 st.html(SIGNAL_CSS)
 c3, c4 = st.columns(2)
 with c3, core.card("cause"):
