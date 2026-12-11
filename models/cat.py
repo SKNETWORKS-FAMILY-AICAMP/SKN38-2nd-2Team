@@ -12,12 +12,11 @@ from common.train import cli
 # ── 수정 영역: NAME, DROP, BASE, space, make_model ──
 NAME = "catboost"
 DROP = []  # 제외할 변수 (변수 선택 실험, 예: ["tx_cnt"])
-BASE = {
-    "iterations": 1000,
-    "depth": 5,
-    "l2_leaf_reg": 7,
-    "learning_rate": 0.03,
-}
+BASE = {'iterations': 600,
+        'depth': 6,
+        'l2_leaf_reg': 1.0324910408789012,
+        'learning_rate': 0.020065613395336104,
+        }
 
 
 def space(t):

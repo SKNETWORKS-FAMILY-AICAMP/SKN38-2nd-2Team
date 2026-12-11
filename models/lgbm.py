@@ -12,9 +12,15 @@ from common.train import cli
 # ── 수정 영역: NAME, DROP, BASE, space, make_model ──
 NAME = "lgbm"
 DROP = []  # 제외할 변수 (변수 선택 실험, 예: ["tx_cnt"])
-BASE = {"n_estimators": 500, 'colsample_bytree': 0.8,
-        'learning_rate': 0.03, 'max_depth': -1, 'min_child_samples': 20,
-        'num_leaves': 31, 'subsample': 0.8}
+BASE = {'n_estimators': 500,
+        'colsample_bytree': 0.9406667293898398,
+        'learning_rate': 0.021435771302094942,
+        'max_depth': -1,
+        'min_child_samples': 13,
+        'num_leaves': 25,
+        'subsample': 0.8608105305494824,
+        'reg_lambda': 0.006691095492571489,
+        }
 
 
 def space(t):

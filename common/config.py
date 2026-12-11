@@ -16,7 +16,7 @@ METRICS = ["log_loss", "pr_auc", "recall", "precision", "f1", "roc_auc", "accura
 # ── 데이터 ───────────────────────────────────
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
-DEFAULT_DATA = "sample_set.csv"         # 기본 변수 파일 (--data sample_set.csv 또는 환경변수 KKBOX_DATA로 변경)
+DEFAULT_DATA = "train_set.csv"         # 기본 변수 파일 (--data sample_set.csv 또는 환경변수 KKBOX_DATA로 변경)
 SPLIT_FILE = DATA_DIR / "split_ids.csv"  # 공통 분할 파일 (msno, set) — 있으면 우선 사용
 ID_COL, TARGET, SPLIT_COL = "msno", "is_churn", "set"
 TEST_SIZE = 0.3   # 분할 파일 없을 때 test 비율 (층화 70/30)
