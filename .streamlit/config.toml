@@ -2,7 +2,7 @@
 [theme]
 base = "light"
 primaryColor = "#0077A8"   # 글자로도 쓰임 → 대비 5:1 (공식 블루 #09CEF6은 로고·포인트)
-backgroundColor = "#F2F8FB"
+backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#E6F4FA"
 textColor = "#10263B"
 

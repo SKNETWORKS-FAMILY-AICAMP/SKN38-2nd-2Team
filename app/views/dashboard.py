@@ -1,5 +1,5 @@
-"""이탈 현황 대시보드 (첫 화면): 전체 이탈률 · 위험 등급 분포 · 등급별 실제 이탈률 · 주요 원인 · 영향 변수 · 리텐션 발송 현황
-위험 등급과 예측 신호 = 전체 회원 기준 / 실제 이탈률 = 정답 실측
+"""이탈 위험 현황 대시보드: 전체 이탈률 · 위험 등급 분포 · 등급별 이탈률 · 예측 신호 · 리텐션 발송 현황
+위험 등급과 예측 신호는 전체 회원 기준이며, 이탈률은 관측된 이탈 여부로 집계한다.
 """
 from html import escape
 
@@ -123,13 +123,13 @@ base_rate = yA.mean()
 risk_count = nh + nm
 churned_by_tier = yA.eq(1).groupby(T).sum()
 
-core.header("이탈 현황", "이탈 현황 요약",
-            f"전체 회원 {n:,}명 기준 실제 이탈률과 위험 등급 분포 · 주요 예측 신호 · 리텐션 발송 현황",
+core.header("이탈 현황", "이탈 위험 현황",
+            f"전체 회원 {n:,}명 기준 이탈률과 위험 등급 분포 · 주요 예측 신호 · 리텐션 발송 현황",
             "📊 첫 화면", nxt="이탈 위험 회원 관리")
 
 k = st.columns(4)
 with k[0]:
-    core.kpi("전체 이탈률 (실측)", f"{base_rate:.1%}", f"회원 {n:,}명 중 {int(yA.sum()):,}명 이탈")
+    core.kpi("전체 이탈률", f"{base_rate:.1%}", f"전체 회원 {n:,}명<br>이탈 회원 {int(yA.sum()):,}명")
 with k[1]:
     core.kpi("고위험 회원", f"{nh:,}명",
              f"전체 회원의 {nh / n:.1%}<br>이탈 예측 확률 {D['high']:.2%} 이상", core.RED)
@@ -138,13 +138,13 @@ with k[2]:
              f"전체 회원의 {nm / n:.1%}<br>이탈 예측 확률 {D['mid']:.2%} 이상~{D['high']:.2%} 미만", core.AMBER)
 with k[3]:
     core.kpi("이탈 위험 회원", f"{retained_risk_count:,}명",
-             f"이탈 예측 확률 {cutoff:.2%} 이상 · 실제 이탈자 제외<br>"
+             f"이탈 예측 확률 {cutoff:.2%} 이상 · 이탈자 제외<br>"
              f"학습 교차검증 재현율 90% · 전체 회원의 {retained_risk_count / n:.1%}", core.CYAN)
 
 hit = yA[T == "고위험"].mean()
 hit_text = f"{hit:.0%}" if nh else "해당 없음"
 st.markdown(core.alert("danger", f"고위험 회원 {nh:,}명 · 우선 대응 대상",
-                       f"전체 회원의 {nh / n:.1%} · 이 중 실제 이탈 비율 <b>{hit_text}</b> (실측) · "
+                       f"전체 회원의 {nh / n:.1%} · 이 중 이탈 비율 <b>{hit_text}</b> · "
                        "위험 회원 목록에서 대응 대상과 예측 신호 확인"), unsafe_allow_html=True)
 b = st.columns([1, 1, 3])
 if b[0].button("위험 회원 목록", icon=":material/group:", type="primary", width="stretch"):
@@ -156,8 +156,8 @@ core.gap()
 TIERS = ["고위험", "중위험", "저위험"]
 c1, c2 = st.columns(2)
 with c1, core.card("tier"):
-    groups = [("고위험 · 실제 이탈", churned_by_tier.get("고위험", 0), core.RED),
-              ("중위험 · 실제 이탈", churned_by_tier.get("중위험", 0), core.AMBER),
+    groups = [("고위험 · 이탈 회원", churned_by_tier.get("고위험", 0), core.RED),
+              ("중위험 · 이탈 회원", churned_by_tier.get("중위험", 0), core.AMBER),
               ("이탈 위험 회원", retained_risk_count, core.CYAN)]
     distribution_total = sum(count for _, count, _ in groups)
     core.title("위험 등급별 회원 분포", f"표시된 세 그룹 {distribution_total:,}명 기준 · 이탈 위험 회원은 교차검증 재현율 90% 기준")
@@ -171,7 +171,7 @@ with c1, core.card("tier"):
     else:
         st.caption("표시된 세 그룹에 해당하는 회원이 없습니다.")
 with c2, core.card("rate"):
-    core.title("위험 등급별 실제 이탈률", f"전체 회원 {n:,}명 실측 · 세로선 = 전체 평균 {base_rate:.1%}")
+    core.title("위험 등급별 이탈률", f"전체 회원 {n:,}명 기준 · 세로선 = 전체 평균 {base_rate:.1%}")
     rate = yA.groupby(T).mean()
     st.markdown("".join(core.bar(f"<b>{t}</b>", f"{rate[t]:.1%}" if t in rate else "해당 없음",
                                  rate.get(t, 0), core.tier_color(t), base_rate)
@@ -196,8 +196,8 @@ with c4, core.card("imp"):
                     f'{signal_bar(value / top.iloc[0])}</div></li>')
     chart = (f'<ol class="signal-list" role="list">{"".join(rows)}</ol>' if rows
              else '<p>표시할 양의 예측 기여도가 없습니다.</p>')
-    st.html(f'<section class="signals" aria-labelledby="churn-signals"><h2 id="churn-signals">실제 이탈자의 주요 예측 신호</h2>'
-            f'<p class="signal-subtitle">실제 이탈자 {churn_count:,}명 · 모델 예측을 높인 평균 기여 순위</p>'
+    st.html(f'<section class="signals" aria-labelledby="churn-signals"><h2 id="churn-signals">이탈 회원의 주요 예측 신호</h2>'
+            f'<p class="signal-subtitle">이탈 회원 {churn_count:,}명 · 모델 예측을 높인 평균 기여 순위</p>'
             f'{chart}<p class="signal-note">%p는 이탈 예측 확률을 높인 평균 기여도 · 가장 큰 기여도를 기준으로 막대 표시</p></section>')
 core.gap()
 
