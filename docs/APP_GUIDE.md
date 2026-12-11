@@ -36,8 +36,8 @@
 | **가정** | 사람이 정한 값 · 실측 아님 | 1인당 비용, 회복률, 유지 개월, 예상 순이익 |
 
 - **위험 등급** (test 회원 기준)
-  - 고위험: 이탈 확률 ≥ OOF Recall 0.6 지점
-  - 중위험: ≥ 최종 임계값 (OOF Recall 0.8 지점)
+  - 고위험: 이탈 확률 ≥ OOF Recall 0.5 지점 (약 0.32, 실제 이탈률 약 53%)
+  - 중위험: ≥ 최종 임계값 (OOF Recall 0.75 지점, 약 0.10)
   - 저위험: 그 아래 (별도 대응 없음)
 - **주요 원인** = 회원별 SHAP 1순위 변수의 원인 묶음 → 모델이 본 요인이지 **실제 이탈 사유 조사 결과는 아님**
 - 분할: train 70% / test 30% (층화, `random_state=42`) · 비교 점수는 train 5-fold 교차검증(OOF), test는 최종 모델 1회 평가
@@ -137,4 +137,4 @@
 | 모델 비교표 | `results/{데이터}/2_compare_*.csv` | `python analysis/compare.py` |
 | 발송 기록 | `results/{데이터}/send_log.json` | 앱 리텐션 액션 [발송 확정] |
 
-현재 기본 데이터: `sample_set.csv` (100,000명 · 결측 없음 · msno 없음 → 행 번호를 회원 ID로 사용) · 최종 모델 `xgb_base` (test PR-AUC 0.828 · Recall 0.813 · Precision 0.667)
+현재 기본 데이터: `train_set.csv` (100,000명 · 기준일 2017-01-31 · 결측 없음 · msno 포함) · 최종 모델 `catboost_tuned` (test PR-AUC 0.529 · Recall 0.767 · Precision 0.336)

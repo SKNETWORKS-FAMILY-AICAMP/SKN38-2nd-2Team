@@ -1,6 +1,4 @@
-"""결과 요약 → results/{데이터}/SUMMARY.md (compare·final 실행 시 자동 갱신, 예준만 커밋)
-실행: python analysis/summary.py --data sample_set.csv
-"""
+"""결과 요약 → results/{데이터}/SUMMARY.md"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

@@ -1,8 +1,4 @@
-"""로지스틱 회귀 | 담당: 기현
-전처리: 숫자형 signed log → 중앙값 대치 + 결측 표시 → 표준화 / 범주형 원핫
-실행: python models/logreg.py --no-tune → (튜닝) → 수정 후 --tag v2 --note "변경 내용"
-"""
-# ── 고정 ──
+"""로지스틱 회귀 — 숫자형: signed log1p → 중앙값 대치(결측 표시) → 표준화 / 범주형: 원핫"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,9 +10,8 @@ from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardSc
 from common.data import cat_cols, num_cols, signed_log1p
 from common.train import cli
 
-# ── 수정 영역: NAME, DROP, BASE, space, make_model ──
 NAME = "logreg"
-DROP = []  # 제외할 변수 (변수 선택 실험, 예: ["tx_cnt"])
+DROP = []
 BASE = {"C": 0.1, "penalty": "l1", "solver": "liblinear", "class_weight": None}
 
 
@@ -34,6 +29,5 @@ def make_model(p):
     return make_pipeline(pre, LogisticRegression(**p, max_iter=2000))
 
 
-# ── 고정 ──
 if __name__ == "__main__":
     cli(NAME, make_model, BASE, space, DROP)

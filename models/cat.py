@@ -1,17 +1,16 @@
-"""CatBoost | 담당: 지훈
-실행: python models/cat.py --no-tune → (튜닝) → 수정 후 --tag v2 --note "변경 내용"
-"""
-# ── 고정 ──
+"""CatBoost — 범주 변수(city, registered_via)는 CatBoost 범주 처리"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from catboost import CatBoostClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import FunctionTransformer
 from common import config as C
+from common.data import cats_to_int
 from common.train import cli
 
-# ── 수정 영역: NAME, DROP, BASE, space, make_model ──
 NAME = "catboost"
-DROP = []  # 제외할 변수 (변수 선택 실험, 예: ["tx_cnt"])
+DROP = []
 BASE = {'iterations': 600,
         'depth': 6,
         'l2_leaf_reg': 1.0324910408789012,
@@ -28,17 +27,21 @@ def space(t):
     }
 
 
+CAT = tuple(c for c in ("city", "registered_via") if c not in DROP)
+
+
 def make_model(p):
-    return CatBoostClassifier(
+    return make_pipeline(FunctionTransformer(cats_to_int), CatBoostClassifier(
         **p,
+        cat_features=CAT,
         loss_function="Logloss",
         eval_metric="Logloss",
         random_seed=C.RANDOM_STATE,
         thread_count=C.N_JOBS,
         verbose=0,
-    )
+        allow_writing_files=False,
+    ))
 
 
-# ── 고정 ──
 if __name__ == "__main__":
     cli(NAME, make_model, BASE, space, DROP)
