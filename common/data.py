@@ -1,11 +1,9 @@
-"""데이터 로드·분할·검수 (수정 금지)
+"""데이터 로드 · 분할 · 검수
 
 load_data(dry) → X_train, X_test, y_train, y_test
-  파일: parquet / csv, ID 열(msno) 없으면 행 번호를 ID로 사용
-  분할: ① split_ids.csv (데이터 ID를 모두 포함할 때)  ② 변수 파일의 'set' 열
-        ③ data/{파일명}_split.csv  ④ 없으면 층화 분할(C.TEST_SIZE) 생성 → ③에 저장
-  정렬: ID 순 (전 모델 동일 fold)
-  제외: 숫자 아닌 열, 상수 열, 중복 열 / LEAK_COLS 있으면 중단
+- 분할 우선순위: split_ids.csv → 변수 파일의 set 열 → data/{파일명}_split.csv → 층화 분할 생성
+- 정렬: ID 순 (전 모델 동일 fold)
+- 제외: 숫자 아닌 열 · 상수 열 · 중복 열 / LEAK_COLS 포함 시 중단
 """
 import hashlib
 import numpy as np
@@ -73,7 +71,6 @@ def load_data(dry=False, verbose=True):
     return X_tr, X_te, y_tr, y_te
 
 
-# ── 전처리 도구 (pickle 호환 위해 common에 정의) ──
 def signed_log1p(x):
     return np.sign(x) * np.log1p(np.abs(x))
 
@@ -84,3 +81,11 @@ def cat_cols(X):
 
 def num_cols(X):
     return [c for c in X.columns if c not in C.CAT_COLS]
+
+
+def cats_to_int(X):
+    """범주 코드(1.0 등 실수)를 정수로 — CatBoost 범주 지정용 (결측은 -1)"""
+    X = X.copy()
+    for c in cat_cols(X):
+        X[c] = X[c].fillna(-1).astype(int)
+    return X

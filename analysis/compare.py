@@ -1,9 +1,9 @@
-"""모델 비교·후보 선정·앙상블 | 담당: 예준
-실험표  : results/{데이터}/1_scores/*.json 전체 (OOF 기준, test 비공개) — 팀원 json이 모이면 자동 포함
-후보    : family별 OOF PR-AUC 최고 1개
-추천    : 후보 1등 / 1등과 차이 ≤ 1등 fold 표준편차 → 동률 (log_loss·속도·해석으로 판단)
-앙상블  : 후보 상위 2개 OOF 가중평균, 단독 대비 PR-AUC +0.01 이상 시 ens_* 후보로 추가 (_preds 필요)
-출력    : results/{데이터}/2_compare_all.csv, 2_compare_candidates.csv·md, SUMMARY.md
+"""모델 비교 · 후보 선정 · 앙상블
+
+- 후보: 모델별 OOF PR-AUC 최고 1개
+- 동률: 1위와 차이 ≤ 1위 fold 표준편차 → Log Loss · 속도로 결정
+- 앙상블: 상위 2개 가중평균이 PR-AUC +0.01 이상일 때 후보 추가
+- 출력: 2_compare_all.csv · 2_compare_candidates.csv · md
 """
 import sys
 from pathlib import Path

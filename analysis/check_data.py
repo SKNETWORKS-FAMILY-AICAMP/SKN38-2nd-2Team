@@ -1,11 +1,4 @@
-"""변수 파일 점검 (모델 돌리기 전)
-기본  : 행·열 수, ID, 이탈률, 결측, 상수·중복 열
-의심값: 음수, 0 비율 과다(결측을 0으로 채웠을 가능성), 이상치(99.9% 분위 대비 최대값)
-누수  : 변수 하나로 본 AUC ≥ 0.90 / 값=0 그룹 이탈률 ≥ 전체의 3배 (집계 기간이 정답 기간과 겹칠 때 흔함)
-수집  : 결측 0% → 기록 없는 회원 제외(inner join)·0 대체 여부 확인
-출력  : results/{데이터}/0_data_check.csv
-실행  : python analysis/check_data.py --data sample_set.csv
-"""
+"""변수 파일 점검: 결측 · 상수 · 중복 · 음수 · 0 비율 · 이상치 · 누수(단독 AUC ≥ 0.90) → 0_data_check.csv"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

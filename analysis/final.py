@@ -1,11 +1,4 @@
-"""최종 모델 확정·test 공개 | 담당: 예준
-FINAL 미지정 → compare 추천 1등
-출력 (results/{데이터}/3_final/, --dry: 3_final_dry/):
-  final_model.json        앱용 정의 (구성 모델·가중치·모델별 변수, 임계값)
-  final_report.json       OOF·test 점수, 혼동행렬
-  threshold_table_test.csv, pr_curve.png
-실행: python analysis/final.py --model xgb_tuned
-"""
+"""최종 모델 확정 · test 채점 → 3_final/ (final_model.json · final_report.json · threshold_table_test.csv · pr_curve.png)"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

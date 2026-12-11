@@ -1,0 +1,63 @@
+{
+  "model": "logreg_base",
+  "features": "train_set@792d4983",
+  "params": {
+    "C": 0.1,
+    "penalty": "l1",
+    "solver": "liblinear",
+    "class_weight": null
+  },
+  "threshold": 0.06874041376756292,
+  "f1_max_threshold": 0.2720147459487337,
+  "oof": {
+    "log_loss": 0.16377801155481536,
+    "pr_auc": 0.4882991607935564,
+    "recall": 0.7501082719792118,
+    "precision": 0.32651522292393254,
+    "f1": 0.4549812832468641,
+    "roc_auc": 0.8641181245802809,
+    "accuracy": 0.8814428571428572,
+    "threshold": 0.06874041376756292
+  },
+  "oof_pr_auc_fold_std": 0.023397996798286542,
+  "test": {
+    "log_loss": 0.16333128617860573,
+    "pr_auc": 0.4863749487726857,
+    "recall": 0.7559373420919656,
+    "precision": 0.3235993943326844,
+    "f1": 0.453196001211754,
+    "roc_auc": 0.8655493329111663,
+    "accuracy": 0.8796666666666667,
+    "threshold": 0.06874041376756292
+  },
+  "fit_sec": 13.8,
+  "columns": [
+    "last_plan_days",
+    "cancel_ratio",
+    "last_ok_renew",
+    "daily_plan_price",
+    "is_discounted",
+    "tx_cnt",
+    "tenure_days",
+    "registered_via",
+    "city",
+    "secs_7d_sum",
+    "secs_7d_mean",
+    "secs_14d_sum",
+    "secs_14d_mean",
+    "secs_30d_sum",
+    "secs_30d_mean",
+    "secs_trend_14d",
+    "days_since_last_log",
+    "ration_almost",
+    "ratio_25",
+    "unique_mean",
+    "total_day",
+    "monthly_total_sec_mean"
+  ],
+  "family": "logreg",
+  "tag": "base",
+  "note": "",
+  "dropped": [],
+  "created": "2026-12-11T15:31:07"
+}

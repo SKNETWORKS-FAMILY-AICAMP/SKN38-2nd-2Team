@@ -51,8 +51,8 @@ git checkout feature/내브랜치        # 예: git checkout feature/lgbm
 ```
 
 **④ 데이터 준비**
-- 공유 드라이브 `sample_set.csv` → `data/` 폴더에 저장
-- 분할 파일 `sample_set_split.csv`는 첫 실행 때 자동 생성 (누가 만들어도 동일)
+- 공유 드라이브 `train_set.csv` → `data/` 폴더에 저장
+- 분할 파일 `train_set_split.csv`는 첫 실행 때 자동 생성 (누가 만들어도 동일)
 
 **⑤ 실행 확인**
 
@@ -125,7 +125,7 @@ git push
 | 폴더 | 관리 |
 |---|---|
 | `data/` | GitHub 미업로드 · 드라이브 공유 |
-| `_models/` | 최종 모델(`xgb_base` · `rf_base`)만 GitHub · 개인 실험 모델은 개인 PC → 후보만 드라이브 |
+| `_models/` | 최종 모델(`catboost_tuned`)만 GitHub (`git add -f`) · 개인 실험 모델은 개인 PC → 후보만 드라이브 |
 | `_preds/` | 최종 모델 예측만 GitHub · 나머지는 개인 PC → 후보만 드라이브 |
 
 </details>

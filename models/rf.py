@@ -1,7 +1,4 @@
-"""랜덤 포레스트 | 담당: 예준
-실행: python models/rf.py --no-tune → (튜닝) → 수정 후 --tag v2 --note "변경 내용"
-"""
-# ── 고정 ──
+"""랜덤 포레스트"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -9,9 +6,8 @@ from sklearn.ensemble import RandomForestClassifier
 from common import config as C
 from common.train import cli
 
-# ── 수정 영역: NAME, DROP, BASE, space, make_model ──
 NAME = "rf"
-DROP = []  # 제외할 변수 (변수 선택 실험, 예: ["tx_cnt"])
+DROP = []
 BASE = {"n_estimators": 300, "max_depth": 16, "min_samples_leaf": 20, "max_features": "sqrt",
         "max_samples": 0.3, "class_weight": None}
 
@@ -29,6 +25,5 @@ def make_model(p):
     return RandomForestClassifier(**p, random_state=C.RANDOM_STATE, n_jobs=C.N_JOBS)
 
 
-# ── 고정 ──
 if __name__ == "__main__":
     cli(NAME, make_model, BASE, space, DROP)

@@ -1,0 +1,16 @@
+﻿level_0,level_1,rho
+secs_7d_sum,secs_7d_mean,0.9538096144216421
+secs_14d_sum,secs_30d_sum,0.9480714972621657
+secs_7d_sum,secs_14d_sum,0.9458895341387906
+secs_14d_sum,secs_14d_mean,0.9300467304526203
+ration_almost,ratio_25,-0.9039649301383371
+secs_30d_sum,secs_30d_mean,0.8989371314416006
+secs_7d_mean,secs_14d_mean,0.8974557756131264
+secs_7d_mean,secs_14d_sum,0.8938055808437101
+secs_7d_sum,secs_30d_sum,0.8877300502880265
+secs_14d_mean,secs_30d_mean,0.883185943849132
+secs_14d_mean,secs_30d_sum,0.8722852730774693
+secs_7d_sum,secs_14d_mean,0.8670876264083436
+unique_mean,monthly_total_sec_mean,0.8637023328860558
+secs_14d_sum,secs_30d_mean,0.8329416078784571
+secs_7d_mean,secs_30d_sum,0.8323034806215285

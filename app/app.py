@@ -1,5 +1,4 @@
-"""KKBox 이탈 예측 앱 | 담당: 승화
-실행: source .venv/bin/activate → streamlit run app/app.py   (가상환경 필수, 데이터는 사이드바에서 선택)
+"""KKBox 이탈 예측 앱
 연결: results/{데이터}/3_final/ (최종 모델) · _preds/ (OOF·test 확률) · 2_compare_* (모델 비교)
 
 메뉴 (core.MENU · 사이드바) → 페이지 (app/views/)   ※ 페이지별 정리: docs/APP_GUIDE.md
