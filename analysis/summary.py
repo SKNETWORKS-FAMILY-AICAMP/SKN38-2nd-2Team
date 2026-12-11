@@ -21,7 +21,7 @@ def main():
     if (R / "2_compare_candidates.csv").exists():
         c = pd.read_csv(R / "2_compare_candidates.csv")
         n_all = len(pd.read_csv(R / "2_compare_all.csv"))
-        cols = ["model", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_precision", "oof_log_loss", "gap", "tie"]
+        cols = ["model", "oof_log_loss", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_precision", "gap", "tie"]
         out += ["## 1~2. 실험·비교 (OOF 기준)", f"전체 실험 {n_all}개 → 모델별 후보 {len(c)}개 (`2_compare_all.csv`에 전체)\n",
                 c[cols].round(4).to_markdown(index=False), f"\n추천: **{c['model'].iloc[0]}**"
                 + (f" | 동률: {c.loc[c['tie'], 'model'].tolist()[1:]}" if c["tie"].sum() > 1 else ""), ""]
