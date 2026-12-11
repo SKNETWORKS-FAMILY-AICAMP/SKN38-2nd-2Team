@@ -41,7 +41,7 @@ def get_split(df, y):
             s = pd.read_csv(path, dtype={C.ID_COL: str}).set_index(C.ID_COL)[C.SPLIT_COL]
             if y.index.isin(s.index).all():
                 return s
-    tr, te = train_test_split(y.index, test_size=C.TEST_SIZE, stratify=y, random_state=C.RANDOM_STATE)
+    tr, te = train_test_split(y.index.to_numpy(), test_size=C.TEST_SIZE, stratify=y, random_state=C.RANDOM_STATE)
     s = pd.Series(["train"] * len(tr) + ["test"] * len(te), index=pd.Index(list(tr) + list(te), name=C.ID_COL), name=C.SPLIT_COL)
     s.to_csv(own)
     print(f"[split] {own.name} 생성 (층화 {1 - C.TEST_SIZE:.0%}/{C.TEST_SIZE:.0%})")
