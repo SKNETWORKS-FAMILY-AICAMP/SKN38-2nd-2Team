@@ -26,3 +26,6 @@ results/sample_set/3_final_dry/
 # ── 리허설 결과 · 개인 스터디 ──
 *_dry*
 study/
+
+# ── CatBoost 학습 임시 폴더 ──
+catboost_info/

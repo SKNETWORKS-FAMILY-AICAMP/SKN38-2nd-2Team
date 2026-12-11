@@ -11,7 +11,7 @@ RANDOM_STATE = 42
 CV = StratifiedKFold(5, shuffle=True, random_state=RANDOM_STATE)
 TUNE_METRIC = "pr_auc"           # 튜닝 기준: "pr_auc"(최대화, 기본) / "log_loss"(최소화, Kaggle 공식)
 RECALL_TARGET = 0.80             # 임계값: OOF Recall ≥ 0.80 중 최대값
-METRICS = ["recall", "precision", "f1", "accuracy", "roc_auc", "pr_auc", "log_loss"]
+METRICS = ["log_loss", "pr_auc", "recall", "precision", "f1", "roc_auc", "accuracy"]  # 표시 순서: Kaggle 공식 → 우리 주 지표 → 보조 (근거: experiments/xgb/metric_rationale.md)
 
 # ── 데이터 ───────────────────────────────────
 ROOT = Path(__file__).resolve().parents[1]

@@ -17,8 +17,8 @@ from common.data import load_data
 from common.train import load_preds, save
 from analysis import summary
 
-COLS = ["model", "family", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_precision", "oof_recall", "oof_f1",
-        "oof_accuracy", "oof_roc_auc", "oof_log_loss", "tune_metric", "base_cv", "tune_cv", "fit_sec", "note"]
+COLS = ["model", "family", "oof_log_loss", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_recall", "oof_precision", "oof_f1",
+        "oof_roc_auc", "oof_accuracy", "tune_metric", "base_cv", "tune_cv", "fit_sec", "note"]
 
 
 def load_scores(dry=False):
@@ -71,9 +71,9 @@ def main(dry=False):
     df.reindex(columns=COLS).to_csv(C.RESULTS / f"2_compare_all{sfx}.csv", index=False)
     cand.reindex(columns=COLS + ["gap", "tie"]).to_csv(C.RESULTS / f"2_compare_candidates{sfx}.csv", index=False)
     (C.RESULTS / f"2_compare_candidates{sfx}.md").write_text(
-        cand.reindex(columns=COLS[:9] + ["gap", "tie"]).to_markdown(index=False, floatfmt=".4f"), encoding="utf-8")
+        cand.reindex(columns=COLS[:10] + ["gap", "tie"]).to_markdown(index=False, floatfmt=".4f"), encoding="utf-8")
 
-    show = ["model", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_precision", "oof_log_loss", "fit_sec", "note"]
+    show = ["model", "oof_log_loss", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_precision", "fit_sec", "note"]
     print(f"\n[전체 실험 {len(df)}개]\n" + df.reindex(columns=show).round(4).to_string(index=False))
     print(f"\n[후보: family별 1개]\n" + cand.reindex(columns=show[:-1] + ["gap", "tie"]).round(4).to_string(index=False))
     ties = cand.loc[cand["tie"], "model"].tolist()

@@ -21,7 +21,7 @@
 | CV | 5-fold StratifiedKFold, `random_state=42`, 회원 ID 순 정렬 → **전원 같은 fold** | |
 | 튜닝 | Optuna, CV **PR-AUC 최대화**, 기본 30회 (`TUNE_METRIC="log_loss"`로 Kaggle 기준 전환 가능) | |
 | 임계값 | **OOF**에서 Recall ≥ 0.80을 만족하는 가장 높은 값 | `common/evaluate.py` |
-| 지표 | recall · precision · f1 · accuracy (임계값에 따라 변함) / roc_auc · pr_auc · log_loss (확률로 계산) | |
+| 지표 | 표시 순서: **log_loss**(Kaggle 공식·외부 비교) → **pr_auc**(선정 기준) → recall · precision · f1(임계값 적용 = 운영 성능) → roc_auc · accuracy(참고) | `experiments/xgb/metric_rationale.md` |
 | test | 튜닝·임계값에 사용 금지. 최종 1개만 `final.py`에서 공개 | |
 | 전처리 | `make_model` 안의 Pipeline으로 → fold마다 train 부분에만 fit (누수 없음) | 각자 모델 파일 |
 

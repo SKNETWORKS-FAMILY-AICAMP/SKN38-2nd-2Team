@@ -2,10 +2,10 @@
 데이터: sample_set@해시 (json의 `features`) | 최종 실험: `{모델}_best`
 
 ## 1. 실험별 성능 (OOF)
-| 실험 | 변경 내용 | PR-AUC | ±std | Recall | Precision | F1 | ROC-AUC | Log Loss |
+| 실험 | 변경 내용 | Log Loss (Kaggle) | PR-AUC | ±std | Recall | Precision | F1 | ROC-AUC |
 |---|---|---|---|---|---|---|---|---|
-| base | 기본값 | | | 0.80 | | | | |
-| tuned | Optuna 30회 | | | 0.80 | | | | |
+| base | 기본값 | | | | 0.80 | | | |
+| tuned | Optuna 30회 | | | | 0.80 | | | |
 
 ## 2. 최적 파라미터 · 전처리 · 제외 변수
 
