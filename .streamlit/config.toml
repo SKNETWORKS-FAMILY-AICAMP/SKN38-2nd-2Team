@@ -1,14 +1,15 @@
 # KKBox 브랜드 톤 (시안 블루 + 네이비)
 [theme]
 base = "light"
-primaryColor = "#0077A8"   # 글자로도 쓰임 → 대비 5:1 (공식 블루 #09CEF6은 로고·포인트)
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#E6F4FA"
+primaryColor = "#00C8E0"   # KKBOX 시안: 버튼 · 선택 칩 · 진행 막대
+backgroundColor = "#F4F7F9"   # 본문 배경 (흰 카드와 구분)
+secondaryBackgroundColor = "#E9EFF5"
 textColor = "#10263B"
 
-[theme.sidebar]
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F2F8FB"
+[theme.sidebar]   # 다크 네이비 사이드바
+backgroundColor = "#101820"
+secondaryBackgroundColor = "#1C2733"
+textColor = "#D5E0EA"
 
 [server]
 headless = true

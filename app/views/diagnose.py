@@ -1,4 +1,4 @@
-"""회원 위험 진단: 전체 회원 중 1명의 이탈 확률 · 저위험 회원 비교 · SHAP 이유 · 대책 · 만료 전 4주 기록
+"""회원 위험 진단: test 회원 1명의 이탈 확률 · 유지 회원 비교 · SHAP 요인 · 추천 대책 · 최근 청취 기록 (7·14·30일)
 상단 바 = 회원 선택 + 주요 변수 값 바꿔 보기 (what-if, 바꾸면 즉시 재계산)
 진입: 사이드바 메뉴 / 위험 회원 목록의 [진단 보기] / URL ?msno=회원ID
 """
@@ -8,23 +8,22 @@ import streamlit as st
 from app import core
 
 D = core.get()
-X, probabilities, TIER = core.prediction_population(D["data"], D["name"])
+X_te, p_te = D["X_te"], D["p_te"]
 
 # ── 회원 후보: 넘겨받은 회원 + 목록에서 고른 회원 + 위험도별(고·중·저) 확률 순으로 고르게 100명씩 ──
+TIER = pd.Series(core.tier(D, p_te.values), index=p_te.index)
 pool = []
 for t_ in ["고위험", "중위험", "저위험"]:
-    s_ = probabilities[TIER == t_].sort_values(ascending=False)
+    s_ = p_te[TIER == t_].sort_values(ascending=False)
     pool += s_.index[np.linspace(0, len(s_) - 1, min(100, len(s_))).astype(int)].tolist()
-risky = probabilities[TIER != "저위험"]
+risky = p_te[TIER != "저위험"]
 qp = st.query_params.get("msno")
-if qp in probabilities.index and qp != st.session_state.get("msno"):
+if qp in p_te.index and qp != st.session_state.get("msno"):
     st.session_state["msno"] = qp
-current = st.session_state.get("msno")
-default_pool = risky if not risky.empty else probabilities
-cur = current if current in probabilities.index else (default_pool - 0.85).abs().idxmin()
-opts = list(dict.fromkeys([cur] + [m for m in st.session_state.get("picked", []) if m in probabilities.index] + pool))
+cur = st.session_state.get("msno", (risky - 0.85).abs().idxmin())
+opts = list(dict.fromkeys([cur] + st.session_state.get("picked", []) + pool))
 # 바꿔 볼 변수: 역할별(공백·14일 청취·해지·요금제·자동갱신) 이 데이터의 열
-EDIT = [c for c in (core.col(X, *core.ROLE[k]) for k in ("gap", "listen14", "cancel", "plan", "auto")) if c]
+EDIT = [c for c in (core.col(X_te, *core.ROLE[k]) for k in ("gap", "listen14", "cancel", "plan", "auto")) if c]
 q = D["X_tr"][EDIT].quantile([0, .99])
 
 # ── 머리말 (제목은 예측 후 채움) ──
@@ -38,11 +37,11 @@ with core.controls("diag", "⚙️ 회원 선택 · 값 바꿔 보기 (바꾸면
     # 1줄: 회원 · 켬/끔 변수 · 원래 값 / 2줄: 숫자 변수 슬라이더
     top = st.columns([2.4] + [1] * len(BOOL) + [2.2 - len(BOOL) * .9, .8], vertical_alignment="bottom")
     msno = top[0].selectbox("회원 (이탈 확률)", opts, index=opts.index(cur),
-                            format_func=lambda m: f"{core.short(m)}  ·  {probabilities[m]:.0%}  ·  {TIER[m]}")
+                            format_func=lambda m: f"{core.short(m)}  ·  {p_te[m]:.0%}  ·  {TIER[m]}")
     st.session_state["msno"] = msno
     st.query_params["msno"] = msno
     nonce = st.session_state.get("nonce", 0)
-    row = X.loc[[msno]].copy()
+    row = X_te.loc[[msno]].copy()
     for c, col in zip(BOOL, top[1:]):
         v = row.at[msno, c]
         miss = pd.isna(v)  # 기록 없음 → 선택 없이 두고 결측 그대로 예측
@@ -66,116 +65,111 @@ with core.controls("diag", "⚙️ 회원 선택 · 값 바꿔 보기 (바꾸면
             row.at[msno, c] = val * k
 
 # ── 예측 · 기여도 ──
-p, p0 = float(core.predict_rows(D, row)[0]), float(probabilities[msno])
+p, p0 = float(core.predict_rows(D, row)[0]), float(p_te[msno])
 t = str(core.tier(D, np.array([p]))[0])
 S = core.contrib(D, row).iloc[0].sort_values(key=abs, ascending=False)
 changed = abs(p - p0) > 1e-9
-avg = probabilities.mean()
-title_slot.markdown(f'<div class="h1">회원 {core.short(msno)} 이탈 위험 진단 · {t} {p:.0%}</div><div class="sub">'
-                    f'만료 직전 이용 기록 · 저위험 회원 대비 차이 · 이탈 위험 요인(SHAP) · 추천 대책 (전체 평균 이탈 예측 확률 {avg:.1%})</div>',
-                    unsafe_allow_html=True)
+avg = D["y_tr"].mean()
+title_slot.markdown(f'<div class="h1">회원 {core.short(msno)} 이탈 위험 진단 · {t} {p:.0%}</div>'
+                    f'<div class="sub">전체 평균 이탈률 {avg:.1%}</div>', unsafe_allow_html=True)
 core.gap()
 
-c1, c2, c3 = st.columns([1, 1.1, 1.2])
+c1, c2, c3 = st.columns([1, 1.1, 1.3])
 # ── 이탈 확률 ──
 with c1, core.card("prob"):
     core.title("이탈 확률", f"원래 {p0:.0%} → 변경 후" if changed else "")
-    rank = max((probabilities >= p).mean(), .001)  # 이 회원 이상 위험한 전체 회원 중 비율
-    BASIS = {"고위험": f"고위험 기준 {D['high']:.2f} 이상", "중위험": f"대응 기준 {D['mid']:.2f} 이상",
-             "저위험": f"대응 기준 {D['mid']:.2f} 미만"}
+    rank = max((p_te >= p).mean(), .001)  # 이 회원 이상 위험한 test 회원 비율
     delta = (f'<div style="margin-top:.5rem;font-weight:700;color:{core.ink(core.RED if p > p0 else core.GREEN)}">'
              f'{"▲" if p > p0 else "▼"} {abs(p - p0) * 100:.1f}%p</div>' if changed else "")
     st.markdown(f'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:1.2rem;margin-top:.8rem">{core.donut(p, core.tier_color(t))}'
                 f'<div>{core.badge(t, core.tier_color(t))}<div style="color:#4A5A6A;font-size:.88rem;margin-top:.5rem;line-height:1.75">'
-                f'구독 유지 확률 <b>{1 - p:.0%}</b><br>{BASIS[t]}<br>위험 순위: 100명 중 {int(np.ceil(rank * 100))}번째</div>'
-                f'{delta}</div></div>',
+                f'구독 유지 확률 <b>{1 - p:.0%}</b><br>위험 순위 상위 <b>{rank:.1%}</b></div>{delta}</div></div>'
+                + core.legend((None, "위험 순위", "test 회원 중 이 회원 이상으로 위험한 회원 비율")), unsafe_allow_html=True)
+
+# ── 유지 회원과 비교: 이 회원 SHAP 상위 4개 변수 ──
+keep = D["X_tr"][D["y_tr"] == 0]
+top4 = [c for c in S.index if c in row][:4]
+with c2, core.card("cmp"):
+    core.title("유지 회원과 비교", f"영향 상위 4개 변수 · 전체 영향의 {S[top4].abs().sum() / max(S.abs().sum(), 1e-9):.0%}")
+    html = ""
+    for c in top4:
+        v, m, hi = row.at[msno, c], keep[c].median(), max(D["X_tr"][c].quantile(.99), 1e-9)
+        html += core.bar(f"{core.label(c)} <b>{core.fmt(c, v)}</b>", f"유지 회원 {core.fmt(c, m)}",
+                         (v if pd.notna(v) else 0) / hi, core.RED if S[c] > 0 else core.CYAN, m / hi)
+    st.markdown(html + core.legend((core.RED, "빨강 막대", "이 회원 값 · 이탈 확률을 올린 변수"),
+                                   (core.CYAN, "파랑 막대", "이 회원 값 · 이탈 확률을 내린 변수"),
+                                   (core.CYAN, "세로선", "유지 회원(학습 데이터 비이탈) 중앙값"),
+                                   (None, "선정 기준", "이 회원 |SHAP| 상위 4개 = 확률 변화 설명 비중 순")),
                 unsafe_allow_html=True)
 
-# ── 저위험 회원 평균과 비교 (영향 큰 변수 4개) ──
-with c2, core.card("cmp"):
-    core.title("저위험 회원 평균 대비", "영향 큰 변수 4개")
-    keep = X.loc[TIER.eq("저위험")]
-    html = ""
-    for c in [c for c in S.index if c in row][:4]:
-        v, m, hi = row.at[msno, c], keep[c].mean(), max(D["X_tr"][c].quantile(.99), 1e-9)
-        html += core.bar(f"{core.label(c)} <b>{core.fmt(c, v)}</b>", f"저위험 평균 {core.fmt(c, m)}",
-                         (v if pd.notna(v) else 0) / hi, core.RED if S[c] > 0 else core.CYAN, m / hi)
-    st.markdown(html + f'<div style="color:{core.GRAY};font-size:.78rem;margin-top:.8rem">막대 = 이 회원 (빨강 = 위험↑ 요인) · '
-                f'세로선 = 저위험 회원 평균</div>', unsafe_allow_html=True)
-
-# ── 추천 대책 (위험을 올린 원인 묶음별 1개, 최대 3개) ──
+# ── 추천 대책: 원인 → 메시지 내용 · 위험도 → 혜택 ──
 with c3, core.card("act"):
-    core.title("추천 대책", "위험도 × 요인 × 비용")
-    seen, html = set(), ""
+    core.title("추천 대책", "원인별 메시지 + 위험도별 혜택")
+    seen, rows = [], ""
     for c in S[S > 0].index:
         k = core.CAUSE.get(c, "etc")
         if k in seen:
             continue
-        seen.add(k)
-        name, act, when, ch, cost = core.ACTION[k]
-        html += (f'<div style="display:flex;gap:1rem;padding:.6rem 0;border-bottom:1px solid #EEF2F5">'
-                 f'<div style="color:{core.INK};font-weight:800;min-width:72px">{when}</div>'
-                 f'<div><b style="font-weight:600">{act}</b> · {ch}<div style="color:{core.GRAY};font-size:.8rem">'
-                 f'원인: {core.label(c)} ({name}) · 비용 {cost}</div></div></div>')
+        seen.append(k)
+        name, msg, when, ch = core.ACTION[k]
+        rows += (f'<tr><td><b>{name}</b><div style="color:{core.GRAY};font-size:.78rem">{core.label(c)} {core.fmt(c, row.at[msno, c])}</div></td>'
+                 f'<td>{msg}</td><td style="white-space:nowrap">{when}</td><td>{core.chan(ch)}<div style="color:{core.GRAY};font-size:.78rem">'
+                 f'비용 {core.cost(ch)}</div></td></tr>')
         if len(seen) == 3:
             break
-    if t == "저위험":  # 리텐션 전략과 같은 기준: 저위험은 비용 쓰지 않음
-        html = (f'<div class="note" style="margin-top:.2rem">기준선 {D["mid"]:.2f} 미만 → <b>별도 대응 없음</b> (비용 절약)<br>'
-                '일반 추천만 유지 · 불필요한 알림으로 인한 피로 방지</div>'
-                + (f'<div style="color:{core.GRAY};font-size:.82rem;margin-top:.7rem">위험이 올라가면 쓸 대책 (참고)</div>'
-                   + html.replace(core.CYAN, core.GRAY) if html else ""))
-    st.markdown(html or "위험을 올린 요인이 없습니다.", unsafe_allow_html=True)
+    offer = core.OFFER[t]
+    if offer:
+        rows += (f'<tr><td><b>혜택</b><div style="color:{core.GRAY};font-size:.78rem">{t}</div></td><td>{offer}</td>'
+                 f'<td>메시지와 함께</td><td>{core.chan("쿠폰")}<div style="color:{core.GRAY};font-size:.78rem">사용 시 1개월 요금</div></td></tr>')
+    if t == "저위험":
+        st.markdown(core.alert("ok", "별도 대응 없음", "일반 추천만 유지 · 불필요한 알림 피로 방지"), unsafe_allow_html=True)
+    elif rows:
+        st.markdown(f'<table class="tbl"><tr><th>원인</th><th>메시지 내용</th><th>시점</th><th>채널</th></tr>{rows}</table>'
+                    + core.legend((None, "원인", "이탈 확률을 올린 변수의 묶음 → 메시지 내용 결정"),
+                                  (None, "혜택", "고위험 = 1개월 할인 쿠폰 (기대 회복 가치 > 쿠폰 비용) · 중위험 = 메시지만"),
+                                  (None, "시점", "만료 D-n = 만료일 n일 전 발송")), unsafe_allow_html=True)
+        if st.button("이 회원 리텐션 캠페인 →", type="primary", width="stretch"):
+            st.session_state["picked"] = [msno]
+            st.switch_page(st.session_state["pages"]["리텐션 액션"])
+    else:
+        st.caption("위험을 올린 요인 없음")
 
 c4, c5 = st.columns([1.15, 1])
-# ── 왜 위험한가: SHAP ──
+# ── 이탈 위험 요인: SHAP ──
 with c4, core.card("why"):
-    core.title("이탈 위험 요인", "이탈 확률을 올린(빨강)·내린(파랑) 요인 · SHAP, 확률 %p")
-    st.markdown(core.shap_bars(S, row.loc[msno]), unsafe_allow_html=True)
+    core.title("이탈 위험 요인", "SHAP 상위 8개")
+    st.markdown(core.shap_bars(S, row.loc[msno])
+                + core.legend((core.RED, "빨강 막대", "이탈 확률을 올린 변수"), (core.CYAN, "파랑 막대", "이탈 확률을 내린 변수"),
+                              (None, "오른쪽 숫자", "확률 변화 (%p, 모든 변수 합 = 이 회원 확률 − 평균 확률)"),
+                              (None, "회색 글자", "이 회원 값")), unsafe_allow_html=True)
 
-# ── 만료 전 4주 이용 기록 (주별 열이 있을 때) ──
+# ── 최근 청취 기록: 모델 변수 구간 그대로 (7 · 14 · 30일) ──
 with c5, core.card("hist"):
-    core.title("만료 전 4주 이용 기록")
-    need = ["secs_7d", "secs_14d", "secs_prev", "days_7d", "days_14d", "days_prev", "n100_7d", "nall_7d",
-            "n100_14d", "nall_14d", "n100_prev", "nall_prev"]
-    if all(c in X for c in need):
-        r = X.loc[msno]
-        div = lambda a, b: a / b if b else np.nan
-        weeks = [("3~4주 전<br><small>(주평균)</small>", (r.secs_prev / 2, r.days_prev / 2, div(r.n100_prev, r.nall_prev))),
-                 ("2주 전", (r.secs_14d - r.secs_7d, r.days_14d - r.days_7d, div(r.n100_14d - r.n100_7d, r.nall_14d - r.nall_7d))),
-                 ("1주 전", (r.secs_7d, r.days_7d, div(r.n100_7d, r.nall_7d)))]
-        rows = [("청취 시간", lambda x: f"{x / 3600:.1f}h", 0), ("청취 일수", lambda x: f"{x:.0f}일", 1),
-                ("끝까지 들은 비율", lambda x: "-" if pd.isna(x) else f"{x:.0%}", 2)]
-        head = "".join(f'<th style="color:{core.GRAY};font-weight:500;padding:.4rem;text-align:center;border:none">{w}</th>'
-                       for w, _ in weeks)
+    core.title("최근 청취 기록", "만료일 기준 7 · 14 · 30일")
+    W = [w for w in (7, 14, 30) if f"secs_{w}d_sum" in X_te and f"secs_{w}d_mean" in X_te]
+    if W:
+        r = X_te.loc[msno]
+        med = keep[[f"secs_{w}d_sum" for w in W]].median()
+        days = lambda w: r[f"secs_{w}d_sum"] / r[f"secs_{w}d_mean"] if r[f"secs_{w}d_mean"] > 0 else 0
+        rows = [("청취 시간", [r[f"secs_{w}d_sum"] for w in W], lambda x: f"{x / 3600:.1f}h"),
+                ("청취 일수", [days(w) for w in W], lambda x: f"{x:.0f}일"),
+                ("청취일 평균", [r[f"secs_{w}d_mean"] for w in W], lambda x: f"{x / 3600:.1f}h"),
+                ("유지 회원 청취 시간", list(med.values), lambda x: f"{x / 3600:.1f}h")]
         body = ""
-        for name, f, i in rows:
-            vals = [w[i] for _, w in weeks]
-            mx = np.nanmax(vals) if np.any(pd.notna(vals)) and np.nanmax(vals) > 0 else 1
-            cells = "".join(f'<td style="padding:.5rem;text-align:center;border:none"><span class="pill" style="background:rgba(15,181,232,'
-                            f'{0.15 + 0.6 * (0 if pd.isna(v) else v / mx):.2f})">{f(v)}</span></td>' for v in vals)
-            body += f'<tr style="border-top:1px solid #EEF2F5"><td style="padding:.5rem;font-size:.9rem;border:none">{name}</td>{cells}</tr>'
-        st.markdown(f'<table style="width:100%;border-collapse:collapse;border:none"><tr><th style="border:none"></th>{head}</tr>'
-                    f'{body}</table>', unsafe_allow_html=True)
-        old, new = weeks[0][1][0], weeks[2][1][0]
-        msg = ("만료 직전 청취가 이전 대비 절반 이하로 급감한 패턴" if old > 0 and new < old * .5 else
-               "만료 직전 청취가 늘어난 패턴" if new > old * 1.2 else "만료 전 청취량이 비슷하게 유지된 패턴")
-        st.markdown(f'<div class="note">ℹ️ {msg}</div>', unsafe_allow_html=True)
-    elif all(c in X for c in ("secs_7d_sum", "secs_14d_sum", "secs_30d_sum")):  # 7·14·30일 누적 청취만 있는 데이터
-        r = X.loc[msno]
-        prev = (r.secs_14d_sum - r.secs_trend_14d) if "secs_trend_14d" in X else (r.secs_30d_sum - r.secs_14d_sum) / 16 * 14  # 직전 14일 합
-        wk = [("3~4주 전<br><small>(주평균)</small>", prev / 2),
-              ("2주 전", r.secs_14d_sum - r.secs_7d_sum), ("1주 전", r.secs_7d_sum)]
-        mx = max(max(v for _, v in wk), 1)
-        head = "".join(f'<th style="color:{core.GRAY};font-weight:500;padding:.4rem;text-align:center;border:none">{w}</th>' for w, _ in wk)
-        cells = "".join(f'<td style="padding:.5rem;text-align:center;border:none"><span class="pill" style="background:rgba(15,181,232,'
-                        f'{0.15 + 0.6 * max(v, 0) / mx:.2f})">{v / 3600:.1f}h</span></td>' for _, v in wk)
-        st.markdown(f'<table style="width:100%;border-collapse:collapse;border:none"><tr><th style="border:none"></th>{head}</tr>'
-                    f'<tr style="border-top:1px solid #EEF2F5"><td style="padding:.5rem;font-size:.9rem;border:none">청취 시간</td>{cells}</tr>'
-                    '</table>', unsafe_allow_html=True)
-        old, new = wk[0][1], wk[2][1]
-        msg = ("만료 직전 청취가 이전 대비 절반 이하로 급감한 패턴" if old > 0 and new < old * .5 else
-               "만료 직전 청취가 늘어난 패턴" if new > old * 1.2 else "만료 전 청취량이 비슷하게 유지된 패턴")
-        st.markdown(f'<div class="note">ℹ️ {msg}<br><small>이 데이터는 7·14·30일 누적 청취만 있어 주별 값을 차이로 계산 '
-                    '(3~4주 전 = 14~27일 전 합 ÷ 2)</small></div>', unsafe_allow_html=True)
+        for name, vals, f in rows:
+            mx = max(max(vals), 1e-9)
+            cells = "".join(f'<td style="text-align:center"><span class="pill" style="background:rgba(19,159,214,'
+                            f'{0.12 + 0.5 * max(v, 0) / mx:.2f})">{f(v)}</span></td>' for v in vals)
+            body += f"<tr><td>{name}</td>{cells}</tr>"
+        st.markdown('<table class="tbl"><tr><th></th>' + "".join(f'<th style="text-align:center">최근 {w}일</th>' for w in W)
+                    + f"</tr>{body}</table>", unsafe_allow_html=True)
+        if "secs_trend_14d" in X_te:
+            now, prev = r.secs_14d_sum, r.secs_14d_sum - r.secs_trend_14d
+            kind, head = (("danger", "청취 급감") if prev > 0 and now < prev * .5 else ("ok", "청취 증가") if now > prev * 1.2
+                          else ("info", "청취 유지"))
+            st.markdown(core.alert(kind, head, f"최근 14일 {now / 3600:.1f}h · 이전 14일 {prev / 3600:.1f}h"), unsafe_allow_html=True)
+        st.markdown(core.legend((None, "청취일 평균", "청취한 날의 하루 평균 (청취 시간 ÷ 청취 일수)"),
+                                (None, "유지 회원", "학습 데이터 비이탈 회원 중앙값"),
+                                (None, "급감 · 증가", "이전 14일 대비 절반 미만 · 1.2배 초과")), unsafe_allow_html=True)
     else:
-        st.info("이 데이터에는 주별 청취 열(secs_7d·secs_14d·secs_prev 등)이 없습니다.")
+        st.info("이 데이터에는 7·14·30일 청취 변수가 없습니다.")

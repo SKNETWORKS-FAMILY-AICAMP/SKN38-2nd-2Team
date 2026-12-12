@@ -11,6 +11,7 @@
   05 모델 관리 (관리자)      models     모델별 성능 · 최종 모델 test 결과 · 실험·하이퍼파라미터
 """
 import sys
+import base64
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import streamlit as st
@@ -29,30 +30,67 @@ PAGES = [st.Page("views/dashboard.py", title="이탈 현황", icon=":material/da
          st.Page("views/models.py", title="모델 성능 비교", icon=":material/model_training:", url_path="models")]
 st.session_state["pages"] = by = {p.title: p for p in PAGES}
 pg = st.navigation(PAGES, position="hidden")
+ICON_PATH = Path(__file__).parent / "image" / "stay-tune_icon.png"
+_icon_b64 = base64.b64encode(ICON_PATH.read_bytes()).decode() if ICON_PATH.exists() else ""
 MENU_ICON = {"01": ":material/dashboard:", "02": ":material/insights:", "03": ":material/group:",
              "04": ":material/campaign:", "05": ":material/model_training:"}
 
 # ── 사이드바: 브랜드 · 메뉴 (메뉴 = 첫 페이지로 이동, 하위 페이지는 각 페이지 상단 탭) ──
 with st.sidebar:
-    st.markdown('<div class="brand"><div class="ic">♪</div><div class="t">KKBOX Churn Intelligence'
-                '<small>이탈 예측 · 리텐션</small></div></div>', unsafe_allow_html=True)
+    st.markdown(f"""
+    <div style="display:flex; align-items:center; gap:12px; margin-top:-33px; padding:0 2px 14px 2px;">
+        <img src="data:image/png;base64,{_icon_b64}" style="width:42px; height:42px; border-radius:10px; flex-shrink:0;" />
+        <div style="line-height:1.3;">
+            <div style="color:#FFFFFF; font-size:19px; font-weight:700; letter-spacing:-0.3px;">Stay Tune</div>
+            <div style="color:#94A3B8; font-size:10.5px; margin-top:3px;">구독형 음악 서비스<br>고객 이탈 예측 분석 시스템</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
     for group, items in core.MENU:
         st.markdown(f'<div class="nav-h">{group}</div>', unsafe_allow_html=True)
         for num, menu, pages in items:
             with st.container(key=f"nav_{'on' if pg.title in pages else num}"):
                 st.page_link(by[pages[0]], label=f"{num}  {menu}", icon=MENU_ICON[num], width="stretch")
-    st.divider()
-    opts = core.datasets()  # 최종 모델이 있는 데이터만 (results/{데이터}/3_final/)
-    if opts:
-        st.selectbox("데이터", opts, key="data", help="바꾸면 모든 페이지가 그 데이터의 최종 모델로 바뀜")
+
+    src = st.container(key="srcbox")
+    with src:
+        model_info_box = st.empty()  # 최종 모델 카드 (위)
+        opts = core.datasets()  # 최종 모델이 있는 데이터만 (results/{데이터}/3_final/)
+        if opts:
+            st.selectbox("데이터 소스", opts, key="data", help="바꾸면 모든 페이지가 그 데이터의 최종 모델로 바뀜")
 
 # ── 선택한 페이지 실행 (페이지별 입력은 사이드바 메뉴 아래에 붙음) ──
 D = core.get()
 pg.run()
 
-# ── 사이드바 하단: 모델 정보 ──
-with st.sidebar:
-    st.divider()
-    _, probabilities, tiers = core.prediction_population(D["data"], D["name"])
-    st.caption(f"모델 {D['name']} · {D['data']} · 전체 회원 {len(probabilities):,}명  \n"
-               f"고·중위험 예측 대상 {tiers.ne('저위험').sum():,}명")
+# ── 사이드바 하단: 최종 모델 요약 카드 (데이터 소스 위쪽 자리) ──
+r = D["report"]["test"]
+model_info_box.markdown(f"""
+<div style="
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    font-size: 0.76rem;
+    line-height: 1.4;
+">
+    <div style="display:flex; align-items:center; gap:6px; margin-bottom:5px;">
+        <span style="width:7px; height:7px; border-radius:50%; background:#00C8E0; flex-shrink:0;"></span>
+        <span style="color:#F8FAFC; font-weight:700; font-family:monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{D['name']}</span>
+    </div>
+    <div style="display:flex; justify-content:space-between; color:#94A3B8; border-top:1px solid rgba(255,255,255,0.06); padding-top:4px;">
+        <span>전체 회원</span>
+        <span style="color:#E2E8F0; font-weight:600;">{len(D['X_tr']) + len(D['X_te']):,}명</span>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:4px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.06);">
+        <div>
+            <div style="font-size:0.67rem; color:#64748B;">test PR-AUC</div>
+            <div style="color:#00C8E0; font-weight:700; font-size:0.8rem;">{r['pr_auc']:.3f}</div>
+        </div>
+        <div style="text-align:right;">
+            <div style="font-size:0.67rem; color:#64748B;">test Recall</div>
+            <div style="color:#E2E8F0; font-weight:700; font-size:0.8rem;">{r['recall']:.2f}</div>
+        </div>
+    </div>
+</div>
+""", unsafe_allow_html=True)
