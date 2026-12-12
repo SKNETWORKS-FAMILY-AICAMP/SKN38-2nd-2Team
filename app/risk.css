@@ -1,0 +1,45 @@
+[data-testid=stHeader]{height:0;background:transparent}
+.stApp{background:#f9fafc;color:#111827}
+.block-container{padding:0 21px 50px;max-width:none}
+.block-container>[data-testid=stVerticalBlock]{gap:12px}
+.crumb,.st-key-subnav{background:white;border-bottom:1px solid #e3e7ee;margin:0 -21px;padding:0 21px;width:calc(100% + 42px)!important}
+.crumb{font-size:13px;height:49px;line-height:49px;color:#485469}
+.st-key-subnav{margin-top:-12px;gap:0}
+.st-key-subnav a{height:36px;background:white!important;padding:0 14px;border-radius:0}
+.st-key-subnav [data-testid=stIconMaterial]{display:none}
+.st-key-subnav_on_0 a{box-shadow:inset 0 -2px #326fea}
+.st-key-subnav_on_0 a span{color:#2258c8!important}
+.risk-title{font-size:21px;font-weight:750;margin:6px 0 12px;letter-spacing:-.6px}
+.source{padding:7px 10px;border:1px solid #dfe4eb;border-radius:8px;font-size:13px}
+.st-key-risk_filters{gap:20px;border-bottom:1px solid #dfe4eb;padding-bottom:11px}
+.st-key-risk_actions{gap:10px;min-height:32px}
+.st-key-risk_actions [data-testid=stElementContainer]:first-child{margin-right:auto}
+:is(.st-key-risk_filters,.st-key-risk_actions,.st-key-subnav,[data-testid=stSidebar]) p{font-size:13px}
+:is(.st-key-risk_filters,.st-key-risk_actions) button,[data-baseweb=select]>div,[data-baseweb=input]{min-height:29px;height:29px;background:white;border-color:#ccd4df;font-size:13px}
+.st-key-risk_actions button[kind=primary]{background:#316fea;border-color:#316fea;color:white}
+.st-key-risk_filters button[aria-checked=true]{background:#eff5ff;color:#2054bb;border-color:#316fea}
+.st-key-risk_filters button[role=radio]{padding:0 10px;min-width:0}
+.react-aria-ComboBox>[role=group],[data-testid=stTextInputRootElement]{height:29px!important;min-height:29px!important;background:white!important;border:1px solid #ccd4df!important;border-radius:6px}
+.react-aria-ComboBox input,[data-testid=stTextInputRootElement] input{font-size:13px;height:27px;min-height:0}
+.st-key-risk_filters .react-aria-ComboBox button{border:0;height:25px;min-height:0;background:transparent}
+.block-container [data-testid=stMarkdownContainer]:has(.crumb) p{display:none}
+.block-container>[data-testid=stVerticalBlock]>div:has(.crumb){margin-top:-12px;height:49px}
+.st-key-subnav{padding-left:21px!important;gap:0!important;height:36px}
+.st-key-subnav>div{width:112px!important;flex:none!important}
+.st-key-subnav a>span:first-child:has([data-testid=stIconMaterial]){display:none}
+.st-key-subnav a p{white-space:nowrap;font-size:12px}
+.st-key-subnav a[data-testid=stPageLink-NavLink]{padding:0 8px!important}
+.st-key-subnav a{box-shadow:none!important;border:0!important}
+.st-key-subnav_on_0 a{border-bottom:2px solid #316fea!important}
+.risk-title{line-height:28px}
+section[data-testid=stSidebar][data-collapsed=false]{width:265px!important;min-width:265px!important}
+[data-testid=stSidebarHeader]{height:0;min-height:0}
+[data-testid=stSidebarUserContent]{padding:16px 2px 10px}
+[data-testid=stSidebarUserContent]>div>[data-testid=stVerticalBlock]{gap:6px;min-height:calc(100dvh - 30px)}
+[data-testid=stSidebarUserContent] [data-testid=stElementContainer]:has(hr){margin-top:auto}
+[data-testid=stSidebarUserContent] [data-testid=stElementContainer]:has(.stSelectbox)~div:has(hr){margin-top:0}
+[data-testid=stSidebarUserContent] hr{margin:5px 0}
+[data-testid=stSidebarUserContent] a{min-height:31px}
+.brand .ic:after{color:white}
+.brand{padding:0 4px 16px;border-bottom:1px solid #e3e7ee}.brand .t{font-size:14px}.brand .ic{font-size:0;background:#19bedc}.brand .ic:after{content:'Ⓚ';font-size:25px}
+.st-key-nav_on a{background:#eef5ff!important;box-shadow:none!important}.st-key-nav_on a span{color:#245bc6!important}

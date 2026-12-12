@@ -5,7 +5,6 @@ reasons()    위험 회원별 가장 큰 이탈 원인 (목록·전략·메시�
 LABEL·CAUSE·ACTION   변수 → 한글 이름 / 변수 → 원인 묶음 / 원인 → 대책
 card·kpi·bar·donut   목업 스타일 HTML 조각
 """
-import json
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -121,13 +120,12 @@ def load_preds(name, kind):
 def _load(data_name):
     C.use_data(data_name)
     final = load_final()
-    X_tr, X_te, y_tr, y_te = load_data(verbose=False)
+    X_tr, X_te, y_tr, _ = load_data(verbose=False)
     name = final["model"]
-    p_oof, p_te = load_preds(name, "oof").loc[y_tr.index], load_preds(name, "test").loc[y_te.index]
+    p_oof = load_preds(name, "oof").loc[y_tr.index]
     main = max(final["components"], key=final["components"].get)  # 해석용 대표 모델 (앙상블이면 비중 큰 쪽)
-    return {"final": final, "name": name, "main": main, "X_tr": X_tr, "X_te": X_te, "y_tr": y_tr, "y_te": y_te,
-            "p_oof": p_oof, "p_te": p_te, "mid": final["threshold"], "high": threshold_at_recall(y_tr, p_oof, HIGH_RECALL),
-            "report": json.loads((C.FINAL_DIR / "final_report.json").read_text(encoding="utf-8")),
+    return {"final": final, "name": name, "main": main, "X_tr": X_tr, "X_te": X_te,
+            "mid": final["threshold"], "high": threshold_at_recall(y_tr, p_oof, HIGH_RECALL),
             "data": C.FEATURE_FILE.name}
 
 
@@ -157,6 +155,16 @@ def predict_rows(D, X):
 
 def tier(D, p):
     return np.where(p >= D["high"], "고위험", np.where(p >= D["mid"], "중위험", "저위험"))
+
+
+@st.cache_resource(show_spinner="전체 회원의 이탈 예측 확률 계산 중…")
+def prediction_population(data_name, model):
+    """운영 페이지에서 공유하는 전체 회원 특성, 예측 확률, 위험 등급."""
+    data = _load(data_name)
+    features = pd.concat([data["X_tr"], data["X_te"]])
+    probabilities = pd.Series(predict_rows(data, features), index=features.index)
+    tiers = pd.Series(tier(data, probabilities.to_numpy()), index=features.index)
+    return features, probabilities, tiers
 
 
 # ── SHAP ──
@@ -200,12 +208,14 @@ def contrib(D, X):
 
 
 @st.cache_data(show_spinner="위험 회원 원인 계산 중…")
-def reasons(data_name, model, max_n=30000):
-    """중위험 이상 test 회원(확률 순 최대 max_n명)의 원인 TOP3"""
+def reasons(data_name, model):
+    """전체 회원 중 고·중위험 예측 대상의 주요 예측 신호 3개."""
     D = _load(data_name)
-    p = D["p_te"]
-    ids = p[p >= D["mid"]].sort_values(ascending=False).index[:max_n]
-    S = contrib(D, D["X_te"].loc[ids])
+    X, p, tiers = prediction_population(data_name, model)
+    ids = p.loc[tiers.ne("저위험")].sort_values(ascending=False).index
+    if ids.empty:
+        return pd.DataFrame(columns=["r1", "r2", "r3", "cause"], index=ids)
+    S = contrib(D, X.loc[ids])
     top = np.argsort(-S.values, axis=1)[:, :3]
     out = pd.DataFrame({f"r{k + 1}": S.columns[top[:, k]] for k in range(3)}, index=ids)
     out["cause"] = out["r1"].map(lambda c: CAUSE.get(c, "etc"))
@@ -215,7 +225,11 @@ def reasons(data_name, model, max_n=30000):
 @st.cache_data(show_spinner="전체 SHAP 계산 중…")
 def global_importance(data_name, model, n=5000):
     D = _load(data_name)
-    X = D["X_te"].sample(min(n, len(D["X_te"])), random_state=C.RANDOM_STATE)
+    features, _, tiers = prediction_population(data_name, model)
+    risk = features.loc[tiers.ne("저위험")]
+    if risk.empty:
+        return pd.Series(dtype=float)
+    X = risk.sample(min(n, len(risk)), random_state=C.RANDOM_STATE)
     return contrib(D, X).abs().mean().sort_values(ascending=False)
 
 

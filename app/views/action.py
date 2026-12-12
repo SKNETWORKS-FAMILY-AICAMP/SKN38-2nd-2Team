@@ -8,15 +8,16 @@ from app import ai_message as AI
 from app import core
 
 D = core.get()
+X, _, tiers = core.prediction_population(D["data"], D["name"])
 R = core.reasons(D["data"], D["name"])
-R["tier"] = core.tier(D, D["p_te"].loc[R.index].values)
+R["tier"] = tiers.loc[R.index]
 
 core.header("리텐션 액션", "원인별 리텐션 액션 · 메시지 발송",
             "위험 회원을 주요 이탈 원인별로 묶고, 묶음별 대책 → 메시지 생성 · 검토 → 발송까지 진행", "💡 예측 → 행동",
             nxt="발송 범위 · 예산 → 캠페인 예산")
 
 # ── 상단 바: 대상 · 원인 · 메시지 설정 ──
-picked = st.session_state.get("picked", [])
+picked = [m for m in st.session_state.get("picked", []) if m in R.index]
 with core.controls("act", "⚙️ 대상 · 메시지 설정"):
     b = st.columns([1.3, 2, 1.5, 1, 1.1], vertical_alignment="bottom")
     scope = b[0].segmented_control("대상 위험도", ["고위험", "중위험 이상"], default="중위험 이상") or "중위험 이상"
@@ -31,20 +32,23 @@ with core.controls("act", "⚙️ 대상 · 메시지 설정"):
 core.gap()
 
 if cause_sel == "picked":  # 넘겨받은 회원: 원인 직접 계산 → 가장 많은 원인
-    Sp = core.contrib(D, D["X_te"].loc[picked])
+    Sp = core.contrib(D, X.loc[picked])
     top3 = pd.DataFrame(Sp.columns.values[(-Sp.values).argsort(1)[:, :3]], index=Sp.index, columns=["r1", "r2", "r3"])
     members = top3.assign(cause=top3["r1"].map(lambda c: core.CAUSE.get(c, "etc")),
-                          tier=core.tier(D, D["p_te"].loc[picked].values))
+                          tier=tiers.loc[picked])
     cause = members["cause"].mode().iloc[0]
 else:
     cause = cause_sel
     members = T[T["cause"] == cause]
+if not cause or members.empty:
+    st.info("선택한 범위에 리텐션 대상이 없습니다.")
+    st.stop()
 name, act, when, chan, cost = core.ACTION[cause]
 
 c1, c2 = st.columns([1, 1.25])
 # ── ① 원인별 대상 수 ──
 with c1, core.card("who"):
-    core.title("① 원인별 대상", f"{scope} test 회원 {len(T):,}명 · 회원마다 가장 큰 이탈 이유 1개로 분류")
+    core.title("① 원인별 대상", f"{scope} 예측 대상 {len(T):,}명 · 회원마다 가장 큰 이탈 이유 1개로 분류")
     mx = cnt.max()
     st.markdown("".join(core.bar(("<b>▶ " if k == cause else "") + core.ACTION[k][0] + ("</b>" if k == cause else ""),
                                  f"{n:,}명 (고위험 {int((T.loc[T['cause'] == k, 'tier'] == '고위험').sum()):,})",
@@ -72,15 +76,15 @@ with c2, core.card("plan"):
 core.gap()
 
 
-# ── 메시지 생성 재료: 대상 묶음의 특성 (유지 회원 평균 대비) ──
-keep = D["X_tr"][D["y_tr"] == 0]
-Xm = D["X_te"].loc[members.index]
-facts = [f"{core.label(c)}: 대상 평균 {core.fmt(c, Xm[c].mean())} / 유지 회원 평균 {core.fmt(c, keep[c].mean())}"
+# ── 메시지 생성 재료: 대상 묶음의 특성 (저위험 회원 평균 대비) ──
+keep = X.loc[tiers.eq("저위험")]
+Xm = X.loc[members.index]
+facts = [f"{core.label(c)}: 대상 평균 {core.fmt(c, Xm[c].mean())} / 저위험 회원 평균 {core.fmt(c, keep[c].mean())}"
          for c in why.index if c in Xm]
 scope_name = "선택 회원" if cause_sel == "picked" else scope
 ctx = {"cause": cause, "cause_name": name, "action": act, "tier": scope_name, "n": len(members), "facts": facts,
        "channels": ch, "tone": tone, "benefit": ben}
-setting = (cause_sel, scope, tuple(ch), tone, ben)
+setting = (D["data"], cause_sel, scope, tuple(picked), tuple(ch), tone, ben)
 G = st.session_state.get("gen")
 if G and G["setting"] != setting:  # 설정이 바뀌면 이전 메시지는 버림
     G = st.session_state["gen"] = None
