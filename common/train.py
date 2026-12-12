@@ -1,13 +1,10 @@
-"""학습 절차 (전 모델 공통, 수정 금지)
+"""학습 절차 (전 모델 공통)
 
-실험 이름 = {family}_{tag}   예: xgb_base, xgb_tuned, xgb_v2  (--dry 시 _dry 추가)
-run(family, make_model, base, space, drop=[])     ← 터미널(cli)·노트북 공용
-  0. drop    : 제외할 변수 (변수 선택 실험)
-  1. tune    : Optuna, CV {TUNE_METRIC} (base = trial 0 기준점, 하위권 trial은 fold 중간 중단)
-  2. finish  : 5-fold OOF → 임계값(OOF) → train 전체 학습 → test 1회 채점 → save
-전처리는 make_model 안 Pipeline에 → fold마다 train 부분에만 fit (누수 없음)
-save(...)    results/{데이터}/1_scores/{name}.json, _preds/{name}_oof·test.parquet, _models/{name}.pkl
-cli(...)     --no-tune(기본 모델) --tag v2 --note '설명' --n-trials N --data 파일명 --dry(리허설)
+실험 이름 = {모델}_{tag} (base · tuned)
+1. tune: Optuna, 5-fold CV TUNE_METRIC (BASE = trial 0)
+2. finish: 5-fold OOF 예측 → OOF 임계값 → train 전체 학습 → test 채점
+3. save: 1_scores/{name}.json · _preds/{name}_oof·test.parquet · _models/{name}.pkl
+전처리는 make_model 파이프라인 안에서 fold별로 fit
 """
 import json
 import time

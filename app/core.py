@@ -26,7 +26,7 @@ BORDER = {RED: "#F7C3CE", AMBER: "#F6DBA8", GREEN: "#B5E2CD", CYAN: "#B8E3F4"}  
 def ink(color):
     """채움색 → 같은 계열 글자색 (밝은 색 글자는 안 읽힘)"""
     return INK_OF.get(color, color)
-HIGH_RECALL = 0.6  # 고위험 = OOF Recall 0.6 지점 이상 (중위험 = 최종 임계값, Recall 0.8)
+HIGH_RECALL = 0.5  # 고위험 = OOF Recall 0.5 지점 이상, 정밀도 약 0.5 (중위험 = 최종 임계값, Recall 0.75)
 
 # ── 변수 → (한글 이름, 표시 형식) ──  형식: h 시간(초→시간) / d 일 / p 비율 / b 켬·끔 / n 숫자
 LABEL = {
@@ -48,7 +48,7 @@ LABEL = {
     "registered_via": ("가입 경로", "n"), "city": ("도시", "n"), "age": ("나이", "n"), "gender": ("성별", "n"),
     "total_day": ("청취 일수", "d"), "monthly_total_sec_mean": ("월 평균 청취", "h"), "unique_mean": ("평균 곡 수", "n"),
     "ration_almost": ("거의 끝까지 들은 비율", "p"), "ratio_25": ("25% 미만 청취 비율", "p"),
-    # 22개 변수 (sample_set) 추가분
+    # 22개 변수 추가분
     "last_ok_renew": ("정상 갱신 (자동갱신·미해지)", "b"), "cancel_ratio": ("해지 비율", "p"), "daily_plan_price": ("하루 요금", "n"),
     "secs_7d_sum": ("최근 7일 청취", "h"), "secs_14d_sum": ("최근 14일 청취", "h"), "secs_30d_sum": ("최근 30일 청취", "h"),
     "secs_7d_mean": ("최근 7일 하루 평균 청취", "h"), "secs_14d_mean": ("최근 14일 하루 평균 청취", "h"),
@@ -179,7 +179,14 @@ def contrib(D, X):
     m = D["final"]["models"][D["main"]]
     X = X.reindex(columns=D["final"]["columns"][D["main"]])
     kind = type(m).__name__
-    if kind == "XGBClassifier":
+    if kind == "Pipeline" and type(m.steps[-1][1]).__name__ == "CatBoostClassifier":  # 범주 변환 + CatBoost
+        X, m = m[:-1].transform(X), m.steps[-1][1]
+        kind = "CatBoostClassifier"
+    if kind == "CatBoostClassifier":
+        from catboost import Pool
+        c = m.get_feature_importance(Pool(X, cat_features=m.get_cat_feature_indices()), type="ShapValues")
+        sv, base, logit = c[:, :-1], c[:, -1], True
+    elif kind == "XGBClassifier":
         import xgboost
         c = m.get_booster().predict(xgboost.DMatrix(X), pred_contribs=True)
         sv, base, logit = c[:, :-1], c[:, -1], True

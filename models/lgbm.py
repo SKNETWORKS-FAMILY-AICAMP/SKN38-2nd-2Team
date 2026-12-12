@@ -1,7 +1,4 @@
-"""LightGBM | 담당: 지훈
-실행: python models/lgbm.py --no-tune → (튜닝) → 수정 후 --tag v2 --note "변경 내용"
-"""
-# ── 고정 ──
+"""LightGBM"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -9,12 +6,17 @@ from lightgbm import LGBMClassifier
 from common import config as C
 from common.train import cli
 
-# ── 수정 영역: NAME, DROP, BASE, space, make_model ──
 NAME = "lgbm"
-DROP = []  # 제외할 변수 (변수 선택 실험, 예: ["tx_cnt"])
-BASE = {"n_estimators": 500, 'colsample_bytree': 0.8,
-        'learning_rate': 0.03, 'max_depth': -1, 'min_child_samples': 20,
-        'num_leaves': 31, 'subsample': 0.8}
+DROP = []
+BASE = {'n_estimators': 500,
+        'colsample_bytree': 0.9406667293898398,
+        'learning_rate': 0.021435771302094942,
+        'max_depth': -1,
+        'min_child_samples': 13,
+        'num_leaves': 25,
+        'subsample': 0.8608105305494824,
+        'reg_lambda': 0.006691095492571489,
+        }
 
 
 def space(t):
@@ -32,6 +34,5 @@ def make_model(p):
     return LGBMClassifier(**p, subsample_freq=1, random_state=C.RANDOM_STATE, n_jobs=C.N_JOBS, verbose=-1)
 
 
-# ── 고정 ──
 if __name__ == "__main__":
     cli(NAME, make_model, BASE, space, DROP)

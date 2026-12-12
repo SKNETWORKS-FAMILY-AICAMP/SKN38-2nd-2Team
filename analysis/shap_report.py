@@ -1,8 +1,4 @@
-"""SHAP 해석 (누구나 자기 모델로 실행)
-트리 모델: TreeExplainer / 그 외(logreg 등): Permutation (표본 축소)
-출력: results/{데이터}/4_figures/shap_summary_{model}.png, shap_bar_{model}.png, shap_top10_{model}.csv
-실행: python analysis/shap_report.py --model lgbm_tuned
-"""
+"""SHAP 해석: 트리 모델 TreeExplainer · 그 외 Permutation → 4_figures/"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,6 +15,10 @@ from common.data import load_data
 
 
 def shap_values(model, X):
+    if type(model).__name__ == "Pipeline" and type(model.steps[-1][1]).__name__ == "CatBoostClassifier":
+        from catboost import Pool
+        Xc, m = model[:-1].transform(X), model.steps[-1][1]
+        return m.get_feature_importance(Pool(Xc, cat_features=m.get_cat_feature_indices()), type="ShapValues")[:, :-1], X
     try:
         sv = shap.TreeExplainer(model).shap_values(X)
         return (sv[..., 1] if np.ndim(sv) == 3 else sv), X  # rf: 클래스별 출력 → 이탈(1)

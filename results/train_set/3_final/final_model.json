@@ -1,0 +1,34 @@
+{
+  "model": "catboost_tuned",
+  "components": {
+    "catboost_tuned": 1.0
+  },
+  "columns": {
+    "catboost_tuned": [
+      "last_plan_days",
+      "cancel_ratio",
+      "last_ok_renew",
+      "daily_plan_price",
+      "is_discounted",
+      "tx_cnt",
+      "tenure_days",
+      "registered_via",
+      "city",
+      "secs_7d_sum",
+      "secs_7d_mean",
+      "secs_14d_sum",
+      "secs_14d_mean",
+      "secs_30d_sum",
+      "secs_30d_mean",
+      "secs_trend_14d",
+      "days_since_last_log",
+      "ration_almost",
+      "ratio_25",
+      "unique_mean",
+      "total_day",
+      "monthly_total_sec_mean"
+    ]
+  },
+  "threshold": 0.10336266732904137,
+  "feature_version": "train_set@792d4983"
+}

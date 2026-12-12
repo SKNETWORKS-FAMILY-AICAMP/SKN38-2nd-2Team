@@ -13,16 +13,24 @@ __pycache__/
 data/*
 !data/*.py
 
-# ── 결과: sample_set만 올림 ──
+# ── 결과: train_set(기준일 1/31)만 사용 ──
 results/*
-!results/sample_set/
-results/sample_set/kaggle/
-# 모델·예측 파일: 이미 올린 xgb·rf만 유지, 새로 생기는 파일은 드라이브 (최종 교체 시 PM이 git add -f)
-results/sample_set/_models/
-results/sample_set/_preds/
-results/sample_set/send_log.json
-results/sample_set/3_final_dry/
+!results/train_set/
+results/*/kaggle/
+# 모델·예측 파일: 최종 모델 것만 PM이 git add -f 로 올림 (앱 실행에 필요), 나머지는 드라이브
+results/*/_models/
+results/*/_preds/
+results/*/send_log.json
+results/*/3_final_dry/
+
+# ── 과정 기록 (누수 수정 전 sample_set): 점수·비교표·요약만, 모델·예측 파일 제외 ──
+archive/*/_models/
+archive/*/_preds/
+archive/*/kaggle/
 
 # ── 리허설 결과 · 개인 스터디 ──
 *_dry*
 study/
+
+# ── CatBoost 학습 임시 폴더 ──
+catboost_info/

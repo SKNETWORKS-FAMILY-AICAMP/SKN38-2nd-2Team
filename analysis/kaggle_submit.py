@@ -1,10 +1,7 @@
-"""캐글 제출 파일 만들기 (WSDM - KKBox's Churn Prediction Challenge · v2 리더보드)
-1) 변수: 제출 대상(sample_submission_v2, 약 90만 명) → data/kaggle_test_features.parquet (처음 1번, 약 30분)
-   기준일 = 2017-03-31 (학습 변수 2017-02-28의 한 달 뒤) · 계산식 = data/data_load.py와 동일
-   결제 = transactions + transactions_v2 (겹치는 행 제거) / 로그 = user_logs(7z 그대로 스트리밍) + user_logs_v2 / 회원 = members_v3
-2) 예측: results/{데이터}/_models/{모델}.pkl → results/{데이터}/kaggle/submission_{모델}.csv (msno, is_churn = 이탈 확률)
-실행: python analysis/kaggle_submit.py --data sample_set.csv --model xgb_base   (--check: 로그 계산식 검증만)
-원본: data/kkbox-churn-prediction-challenge/ (7z 압축 해제본은 raw/, user_logs.csv.7z는 압축 그대로) · 7zz 필요 (brew install sevenzip)
+"""Kaggle 제출 파일 생성 (WSDM - KKBox's Churn Prediction Challenge)
+
+- 변수: 제출 대상 회원, 기준일 2017-03-31, 계산식은 data/data_load.py와 동일 → data/kaggle_test_features.parquet
+- 예측: _models/{모델}.pkl → kaggle/submission_{모델}.csv (msno, is_churn)
 """
 import sys
 from pathlib import Path

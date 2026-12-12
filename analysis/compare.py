@@ -1,9 +1,9 @@
-"""모델 비교·후보 선정·앙상블 | 담당: 예준
-실험표  : results/{데이터}/1_scores/*.json 전체 (OOF 기준, test 비공개) — 팀원 json이 모이면 자동 포함
-후보    : family별 OOF PR-AUC 최고 1개
-추천    : 후보 1등 / 1등과 차이 ≤ 1등 fold 표준편차 → 동률 (log_loss·속도·해석으로 판단)
-앙상블  : 후보 상위 2개 OOF 가중평균, 단독 대비 PR-AUC +0.01 이상 시 ens_* 후보로 추가 (_preds 필요)
-출력    : results/{데이터}/2_compare_all.csv, 2_compare_candidates.csv·md, SUMMARY.md
+"""모델 비교 · 후보 선정 · 앙상블
+
+- 후보: 모델별 OOF PR-AUC 최고 1개
+- 동률: 1위와 차이 ≤ 1위 fold 표준편차 → Log Loss · 속도로 결정
+- 앙상블: 상위 2개 가중평균이 PR-AUC +0.01 이상일 때 후보 추가
+- 출력: 2_compare_all.csv · 2_compare_candidates.csv · md
 """
 import sys
 from pathlib import Path
@@ -17,8 +17,8 @@ from common.data import load_data
 from common.train import load_preds, save
 from analysis import summary
 
-COLS = ["model", "family", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_precision", "oof_recall", "oof_f1",
-        "oof_accuracy", "oof_roc_auc", "oof_log_loss", "tune_metric", "base_cv", "tune_cv", "fit_sec", "note"]
+COLS = ["model", "family", "oof_log_loss", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_recall", "oof_precision", "oof_f1",
+        "oof_roc_auc", "oof_accuracy", "tune_metric", "base_cv", "tune_cv", "fit_sec", "note"]
 
 
 def load_scores(dry=False):
@@ -71,9 +71,9 @@ def main(dry=False):
     df.reindex(columns=COLS).to_csv(C.RESULTS / f"2_compare_all{sfx}.csv", index=False)
     cand.reindex(columns=COLS + ["gap", "tie"]).to_csv(C.RESULTS / f"2_compare_candidates{sfx}.csv", index=False)
     (C.RESULTS / f"2_compare_candidates{sfx}.md").write_text(
-        cand.reindex(columns=COLS[:9] + ["gap", "tie"]).to_markdown(index=False, floatfmt=".4f"), encoding="utf-8")
+        cand.reindex(columns=COLS[:10] + ["gap", "tie"]).to_markdown(index=False, floatfmt=".4f"), encoding="utf-8")
 
-    show = ["model", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_precision", "oof_log_loss", "fit_sec", "note"]
+    show = ["model", "oof_log_loss", "oof_pr_auc", "oof_pr_auc_fold_std", "oof_precision", "fit_sec", "note"]
     print(f"\n[전체 실험 {len(df)}개]\n" + df.reindex(columns=show).round(4).to_string(index=False))
     print(f"\n[후보: family별 1개]\n" + cand.reindex(columns=show[:-1] + ["gap", "tie"]).round(4).to_string(index=False))
     ties = cand.loc[cand["tie"], "model"].tolist()

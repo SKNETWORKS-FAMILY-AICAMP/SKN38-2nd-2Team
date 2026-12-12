@@ -1,0 +1,63 @@
+{
+  "model": "catboost_base",
+  "features": "train_set@792d4983",
+  "params": {
+    "iterations": 600,
+    "depth": 6,
+    "l2_leaf_reg": 1.0324910408789012,
+    "learning_rate": 0.020065613395336104
+  },
+  "threshold": 0.09362038476181792,
+  "f1_max_threshold": 0.2628538740947591,
+  "oof": {
+    "log_loss": 0.15538960674617447,
+    "pr_auc": 0.5348672404555124,
+    "recall": 0.7501082719792118,
+    "precision": 0.3411127523387494,
+    "f1": 0.46896364990184797,
+    "roc_auc": 0.8881698599663856,
+    "accuracy": 0.8879285714285714,
+    "threshold": 0.09362038476181792
+  },
+  "oof_pr_auc_fold_std": 0.02125516527011496,
+  "test": {
+    "log_loss": 0.1547026254316927,
+    "pr_auc": 0.5309127265778959,
+    "recall": 0.7670540677109652,
+    "precision": 0.3376334519572954,
+    "f1": 0.4688803088803089,
+    "roc_auc": 0.8917967826014557,
+    "accuracy": 0.8853666666666666,
+    "threshold": 0.09362038476181792
+  },
+  "fit_sec": 31.6,
+  "columns": [
+    "last_plan_days",
+    "cancel_ratio",
+    "last_ok_renew",
+    "daily_plan_price",
+    "is_discounted",
+    "tx_cnt",
+    "tenure_days",
+    "registered_via",
+    "city",
+    "secs_7d_sum",
+    "secs_7d_mean",
+    "secs_14d_sum",
+    "secs_14d_mean",
+    "secs_30d_sum",
+    "secs_30d_mean",
+    "secs_trend_14d",
+    "days_since_last_log",
+    "ration_almost",
+    "ratio_25",
+    "unique_mean",
+    "total_day",
+    "monthly_total_sec_mean"
+  ],
+  "family": "catboost",
+  "tag": "base",
+  "note": "",
+  "dropped": [],
+  "created": "2026-12-11T19:27:35"
+}

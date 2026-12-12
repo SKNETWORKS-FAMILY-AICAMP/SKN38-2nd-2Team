@@ -1,4 +1,4 @@
-"""고·중위험 예측 대상의 이탈 확률과 캠페인 비용 가정으로 순이익을 추정한다."""
+"""선택한 회원 범위의 이탈 확률과 캠페인 비용 가정으로 순이익을 추정한다."""
 import altair as alt
 import numpy as np
 import pandas as pd
@@ -7,10 +7,20 @@ from app import core
 
 D = core.get()
 X, probabilities, tiers = core.prediction_population(D["data"], D["name"])
-p = probabilities.loc[tiers.ne("저위험")].sort_values(ascending=False)
+core.header("캠페인 예산", "캠페인 대상 범위 · 예산 시뮬레이션",
+            "이탈 확률 상위 범위 · 1인당 비용 · 회복률(가정) 기준 대상 수 · 예상 이탈 비중 · 예상 순이익 산정 "
+            "(대상별 대책·메시지는 리텐션 액션)", "📣 What-if")
+scope = st.radio("대상 위험도", ["고·중위험", "고위험", "중위험", "전체"], horizontal=True,
+                 help="전체는 저위험 회원도 포함합니다. 이 설정은 예산 시뮬레이션에만 적용됩니다.")
+if scope == "전체":
+    selected = probabilities
+elif scope == "고·중위험":
+    selected = probabilities.loc[tiers.isin(["고위험", "중위험"])]
+else:
+    selected = probabilities.loc[tiers.eq(scope)]
+p = selected.sort_values(ascending=False)
 if p.empty:
-    core.header("캠페인 예산", "캠페인 대상 범위 · 예산 시뮬레이션")
-    st.info("고·중위험 예측 대상이 없습니다.")
+    st.info(f"{scope} 범위에 해당하는 회원이 없습니다.")
     st.stop()
 
 target = X.loc[p.index]
@@ -21,14 +31,10 @@ fee0 = (float(target[paid].median()) if paid else
 expected = p.cumsum().to_numpy()
 N, total_expected = len(p), float(expected[-1])
 
-core.header("캠페인 예산", "캠페인 대상 범위 · 예산 시뮬레이션",
-            "이탈 확률 상위 범위 · 1인당 비용 · 회복률(가정) 기준 대상 수 · 예상 이탈 비중 · 예상 순이익 산정 "
-            "(대상별 대책·메시지는 리텐션 액션)", "📣 What-if")
-
 with core.controls("camp", "🎚️ 캠페인 조건 (움직이면 바로 계산)"):
     b = st.columns([1.4, 1.1, 1.4, 1, 1.1], vertical_alignment="bottom")
-    pct = b[0].slider("보낼 범위: 고·중위험 내 상위 %", 1.0, 100.0, 100.0, 0.5, format="%.1f%%",
-                      help=f"고·중위험 예측 대상 {N:,}명 중 선택")
+    pct = b[0].slider("보낼 범위: 이탈 확률 상위 %", 1.0, 100.0, 100.0, 0.5, format="%.1f%%",
+                      help="선택한 위험도 범위 안에서 이탈 확률이 높은 순으로 선택합니다.")
     cost = b[1].slider("1명당 비용 (NT$)", 0, 200, 30, 5, help="앱 푸시 ≈ 0 · 이메일 ≈ 5 · 할인 쿠폰 = 할인액")
     rec = b[2].slider("연락 대상 중 이탈 예상 회원의 회복률", 0, 100, 20, 5, format="%d%%",
                       help="가정값: A/B 테스트로 실제 값을 재기 전까지 쓰는 추정치") / 100
@@ -48,11 +54,11 @@ money = lambda v: (f"{'+' if v >= 0 else '−'}NT${abs(v) / 1e6:.2f}M" if abs(v)
 core.gap()
 k = st.columns(4)
 with k[0]:
-    core.kpi("보낼 회원", f"{n:,}명", f"고·중위험 {N:,}명의 상위 {pct:.1f}%")
+    core.kpi("보낼 회원", f"{n:,}명", f"{scope} {N:,}명의 상위 {pct:.1f}%")
 with k[1]:
     core.kpi("평균 이탈 예측 확률", f"{prec:.1%}", f"예상 이탈 인원 약 {prec * n:,.0f}명", core.CYAN)
 with k[2]:
-    core.kpi("예상 이탈 비중", f"{cover:.1%}", "고·중위험 전체의 예상 이탈 대비", core.CYAN)
+    core.kpi("예상 이탈 비중", f"{cover:.1%}", f"{scope} 회원의 예상 이탈 대비", core.CYAN)
 with k[3]:
     core.kpi("예상 순이익", money(net), f"예상 회복 회원 × NT${fee:,.0f} × {months}개월 − 비용", core.GREEN if net >= 0 else core.RED)
 core.gap()
@@ -68,7 +74,7 @@ with c1, core.card("net"):
     zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=core.GRAY).encode(y="y:Q")
     now = alt.Chart(pd.DataFrame({"x": [pct]})).mark_rule(strokeDash=[4, 3], color=core.NAVY, strokeWidth=2).encode(x="x:Q")
     top = alt.Chart(pd.DataFrame([best])).mark_point(size=120, filled=True, color=core.GREEN).encode(x="범위:Q", y="순이익:Q")
-    st.altair_chart((line + zero + now + top).properties(height=280), width="stretch", alt="고·중위험 대상에서 점검 범위를 바꿀 때의 예상 순이익")
+    st.altair_chart((line + zero + now + top).properties(height=280), width="stretch", alt=f"{scope} 회원 중 대상 비율에 따른 예상 순이익")
     st.caption("점선 = 지금 고른 범위 · 초록 점 = 순이익 최대 · 예상 이탈은 회원별 예측 확률을 합산해 추정")
 
 with c2, core.card("acts"):

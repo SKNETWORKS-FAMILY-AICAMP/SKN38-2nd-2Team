@@ -1,10 +1,4 @@
-"""오분류 분석 FN·FP (누구나 자기 실험으로 실행)
-OOF 예측 + OOF 임계값 → TP(잡은 이탈) FN(놓친 이탈) FP(헛경보) TN
-출력 results/{데이터}/5_errors/
-  errors_{model}.csv        변수별 그룹 중앙값 + fn_vs_tp_auc, fp_vs_tn_auc (0.5에서 멀수록 그 변수에서 오류가 갈림)
-  errors_group_{model}.csv  범주 변수 값별 이탈자 수·놓친 비율(fn_rate) → 특정 그룹 오류 집중 확인
-실행: python analysis/errors.py --model xgb_base
-"""
+"""오분류 분석: OOF 기준 TP · FN · FP · TN 그룹별 변수 비교 → 5_errors/"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

@@ -1,461 +1,478 @@
-# KKBox 고객 이탈 예측 · 리텐션 대시보드
+<div align="center">
 
-음원 구독 서비스 KKBox 회원의 **다음 달 이탈(재구독 안 함)** 을 예측하고, 이탈 위험 회원·원인·대책을 Streamlit 앱으로 보여 주는 프로젝트
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo_dark.png">
+  <img src="docs/images/logo_light.png" alt="StayTune - 구독형 음악 서비스 고객 이탈 예측 분석 시스템" width="720">
+</picture>
 
-| 데이터 | 최종 모델 | 성능 (test) | 앱 |
+**구독 만료를 앞둔 회원 중 다음 달 떠날 회원을 미리 찾고, 이유와 대응까지 한 화면에서 제시하는 리텐션 의사결정 시스템**
+
+<!-- 배포 후 Live Demo 링크 교체 -->
+[![Live Demo](https://img.shields.io/badge/Streamlit-Live_Demo-FF4B4B?logo=streamlit&logoColor=white)](#5-시스템-화면)
+![Python](https://img.shields.io/badge/Python-3.10~3.12-3776AB?logo=python&logoColor=white)
+[![Kaggle](https://img.shields.io/badge/Kaggle-KKBox_Churn-20BEFF?logo=kaggle&logoColor=white)](https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge)
+
+| 분석 회원 | 변수 | 이탈률 | 최종 모델 | 성능 (test) | 상위 10% 연락 시 |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| 100,000명 | 22개 | 6.6% | CatBoost | Recall 0.76 · Precision 0.34 · PR-AUC 0.53 | 이탈자 65% 포착 (무작위 대비 6.5배) |
+
+
+## 1. 프로젝트 개요
+
+### 배경
+
+구독 서비스는 신규 고객 확보보다 기존 고객 유지 비용이 낮음. 떠날 회원을 미리 알면 쿠폰 · 안내로 붙잡을 수 있음.
+
+- **데이터 선정**: KKBox(대만 최대 음원 스트리밍)가 Kaggle에 공개한 실제 구독 데이터. 결제 · 청취 · 회원 정보가 모두 있어 행동 기반 분석 가능
+- **정답 기준**: 이탈 정의가 공식 라벨 코드(`WSDMChurnLabeller.scala`)로 공개되어 재현 가능
+- **규모**: 회원 99만 명 · 결제 2,100만 건 · 청취 기록 4억 행(30GB) → 대용량 처리와 표본 설계 필요
+
+### 이탈 정의
+
+**이탈 = 구독 만료 후 30일 안에 유효한 갱신 결제가 없음.** 단순 미접속이나 해지 요청과 다름.
+
+- `is_churn = 1`: 2017년 2월 만료 후 30일 안에 재구독하지 않음 — 6,597명 (6.6%)
+- `is_churn = 0`: 30일 안에 재구독 — 93,403명 (93.4%)
+
+### 목표 · KPI
+
+**이탈자를 최대한 잡되, 모델이 무작위보다 나은 범위까지만 연락함** [4]. 근거: [4-4. 임계값 선정](#4-4-임계값-선정--위험-등급)
+
+| 구분 | 지표 | 목표 | 근거 |
 |---|---|---|---|
-| 회원 100,000명 · 변수 22개 · 이탈률 6.6% · train/test 7:3 | **XGBoost** (`xgb_base`) | PR-AUC 0.828 · Recall 0.813 · Precision 0.667 | 메뉴 5개 (현황 → 위험 회원 → 원인 → 캠페인 → 모델) |
+| 모델 | Recall | 0.75 이상 | 놓친 이탈자(매출 손실) 최소화 |
+| 모델 | Precision | Recall 0.75에서 최대 | 쿠폰 · 연락 낭비 최소화 |
+| 모델 선정 | PR-AUC | 최고 | 이탈 6.6% 불균형 데이터에 적합 [2] |
+| 외부 비교 | Log Loss | 최저 | Kaggle 공식 지표 |
+| 비즈니스 | Top-decile lift | 최대 | 상위 10%에 연락할 때 무작위 대비 이탈자 포착 배수 [3] |
+| 비즈니스 | 예상 순이익 | 양수 | 회복 매출 − 캠페인 비용 [4] |
 
-> 모델 담당자는 **[docs/MODELING.md](docs/MODELING.md)**, 앱 담당자는 **[docs/APP_GUIDE.md](docs/APP_GUIDE.md)** 먼저 읽기
+### 주요 기능
+
+- **이탈 위험 예측**: 회원별 이탈 확률 → 고 · 중 · 저위험 등급
+- **원인 설명**: SHAP으로 회원마다 확률을 올린 요인 상위 3개 표시
+- **What-if 진단**: 청취량 · 요금제를 바꿨을 때 위험도 재예측
+- **리텐션 메시지**: 원인별 대응 메시지 초안 생성 (Claude API, 미연결 시 규칙 템플릿)
+- **캠페인 예산**: 비용 · 회복률 가정으로 대상 인원과 예상 순이익 계산
 
 ---
 
-## 팀 · 역할
+## 2. 시스템 구성
 
-| 이름 | 역할 | 브랜치 |
+<!-- 구성도 이미지(docs/images/architecture.png)를 넣으면 아래 img 주석을 풀고 mermaid 블록 삭제 -->
+<!-- <img src="docs/images/architecture.png" width="100%"> -->
+
+```mermaid
+flowchart LR
+    A[Kaggle 원본<br>4개 테이블 · 30GB] --> B[변수 생성<br>data/]
+    B --> C[표본 10만 명<br>변수 22개]
+    C --> D[모델 5종 학습 · 튜닝<br>models/ · common/]
+    D --> E[비교 · 최종 선정<br>analysis/]
+    E --> F[Streamlit 앱<br>app/]
+    E --> G[Kaggle 제출]
+```
+
+### 기술 스택
+
+| 분류 | 기술 |
+|---|---|
+| 언어 · 데이터 | ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-150458?style=flat-square&logo=pandas&logoColor=white) ![NumPy](https://img.shields.io/badge/NumPy-013243?style=flat-square&logo=numpy&logoColor=white) ![PyArrow](https://img.shields.io/badge/PyArrow-555555?style=flat-square) |
+| 모델 | ![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=flat-square&logo=scikitlearn&logoColor=white) ![XGBoost](https://img.shields.io/badge/XGBoost-006600?style=flat-square) ![LightGBM](https://img.shields.io/badge/LightGBM-9ACD32?style=flat-square) ![CatBoost](https://img.shields.io/badge/CatBoost-FFCC00?style=flat-square) |
+| 튜닝 · 해석 | ![Optuna](https://img.shields.io/badge/Optuna-2C3E50?style=flat-square) ![SHAP](https://img.shields.io/badge/SHAP-FF0D57?style=flat-square) |
+| 시각화 · 앱 | ![Matplotlib](https://img.shields.io/badge/Matplotlib-11557C?style=flat-square) ![Altair](https://img.shields.io/badge/Altair-1F77B4?style=flat-square) ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=flat-square&logo=streamlit&logoColor=white) |
+| 협업 | ![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white) ![Google Drive](https://img.shields.io/badge/Google_Drive-4285F4?style=flat-square&logo=googledrive&logoColor=white) |
+
+---
+
+## 3. 데이터
+
+### 3-1. 출처 · 표본
+
+**원본 4개 테이블을 회원 1명 = 1줄로 요약하고, 10만 명을 층화 추출함.**
+
+- **출처**: Kaggle [WSDM - KKBox's Churn Prediction Challenge](https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge) — 정답(`train`) · 결제(`transactions`) · 청취(`user_logs`) · 회원(`members_v3`)
+- **기준일**: 2017-01-31까지의 결제 · 청취 기록만 사용 (가입 기간은 2017-02-01 기준). 공식 라벨 코드와 같은 기준으로, 정답을 만드는 2월 결제가 변수에 섞이지 않게 함
+- **표본**: 회원 정보가 있는 회원 중 10만 명 층화 추출 (이탈률 6.6% 유지)
+- **분할**: train 7만 / test 3만 (7:3 층화)
+- **보관**: 데이터 파일은 Kaggle 약관 · 용량 때문에 공유 드라이브로 관리 (git 제외)
+
+### 3-2. EDA 핵심 발견
+
+**갱신 상태 · 결제 이력이 가장 강한 이탈 신호이고, 청취 변수는 단독으로는 약함.**
+
+| 발견 | 수치 | 이후 처리 |
 |---|---|---|
-| 김예준 | **PM** (일정 · 업무 분배 · PR 검토 · 병합) · XGBoost · 랜덤 포레스트 모델링 · 모델 통합 (비교 · 최종 선정) | `feature/xgb` · `feature/rf` |
-| 한기현 | 로지스틱 회귀 모델링 · **인공지능 학습 결과서** 작성 | `feature/logreg` |
-| 노지훈 | **데이터 수집 · 전처리 · EDA (주 담당)** · LightGBM 모델링 | `feature/data` · `feature/lgbm` |
-| 이현지 | 데이터 전처리 · EDA 보조 · **인공지능 데이터 전처리 결과서** 작성 | `feature/data` |
-| 이승화 | Streamlit 화면 구조 설계 · 기능 개발 · 발표 자료(PPT) 흐름 구성 | `feature/app` |
+| 클래스 불균형 | 이탈 6.6% : 유지 93.4% | PR-AUC로 평가 · 층화 분할 |
+| 품질 불량 컬럼 | `gender` 결측 65% · `bd`(나이) 이상값 67% | 변수에서 제외 |
+| 청취 공백이 길수록 이탈 소폭 증가 | 마지막 청취 후 0일 6.0% → 31일 이상 8.0% | `days_since_last_log` |
+| 요금제 기간별 이탈 차이 | 월정액(8 ~ 30일) 5.2% vs 7일 이하 54.2% · 31일 이상 47.2% | `last_plan_days` |
+| 가입 경로별 이탈 차이 | 경로 7: 3.1% vs 경로 4: 17.4% | `registered_via` |
+| 자동 갱신 상태 | 자동 갱신 유지 2.0% vs 아님 34.6% (단독 AUC 0.82) | `last_ok_renew` |
+| 결제 이력 | 이탈자 결제 수 중앙값 9건 vs 유지자 17건 | `tx_cnt` |
 
-> 처음이면 아래 ** GitHub 협업 → 처음 한 번 설정**부터 따라 하기
+그림 · 표: [reports/1_eda.ipynb](reports/1_eda.ipynb)
 
----
+### 3-3. 전처리
 
-## GitHub 협업
+**최종 데이터 결측 0개.** 행동 기록이 없으면 0으로 채움 (결측 자체가 "행동 안 함"이라는 정보 [6]).
 
-**핵심**: 내 브랜치에서 작업 → push → PR → PM 확인 후 `main` 병합 → 전원 최신 코드 동기화
+- **`gender` · `bd`**: 변수 제외 — 결측 65% · 이상값 67%
+- **회원 정보 없는 회원 (11.7%)**: 표본 제외 — 가입 기간 계산 불가
+- **결제 · 청취 기록 없음**: 0으로 채움
+- **하루 청취 24시간 초과 · 음수**: 0 ~ 86,400초로 자름 — 기록 오류
+- **숫자 아닌 열 · 상수 열 · 중복 열**: 학습 직전 자동 제외 (`common/data.py`)
+
+### 3-4. 변수 22개
+
+**파생 20개 + 원본 그대로 2개.** 결제 · 청취 기록을 회원 단위로 요약해 만듦.
+
+| 그룹 | 개수 | 핵심 내용 | 대표 변수 |
+|---|:---:|---|---|
+| 결제 | 6 | 갱신 상태 · 결제 이력 · 가격 | `last_ok_renew` · `tx_cnt` · `cancel_ratio` |
+| 청취량 | 9 | 최근 얼마나 들었나 · 늘었나 줄었나 | `secs_7d_sum` · `secs_trend_14d` |
+| 청취 습관 | 4 | 공백 · 다양성 · 끝까지 듣는지 | `days_since_last_log` · `unique_mean` |
+| 회원 | 3 | 가입 기간 · 지역 · 가입 경로 | `tenure_days` · `city` · `registered_via` |
+
+원본 컬럼 전체 · 계산식 · 단독 AUC: **[docs/FEATURES.md](docs/FEATURES.md)**
 
 <details>
-<summary><b>브랜치 구성</b></summary>
+<summary><b>변수 22개 한눈에 보기 (원본 / 파생)</b></summary>
 
 <br>
 
-| 브랜치 | 업무 | 담당 |
-|---|---|---|
-| `main` | 공통 기준 코드 · 최종 통합 | 직접 작업 X · PR 병합으로만 변경 |
-| `feature/xgb` | XGBoost | 김예준 |
-| `feature/rf` | 랜덤 포레스트 | 김예준 |
-| `feature/logreg` | 로지스틱 회귀 · 학습 결과서 | 한기현 |
-| `feature/lgbm` | LightGBM | 노지훈 |
-| `feature/data` | 데이터 수집 · 전처리 · EDA | 노지훈 · 이현지 |
-| `feature/app` | Streamlit 앱 | 이승화 |
+| 그룹 | 변수 | 구분 | 정의 |
+|---|---|---|---|
+| 결제 | `last_ok_renew` | 파생 | 마지막 결제가 자동 갱신이면서 해지가 아님 (0/1) |
+| 결제 | `tx_cnt` | 파생 | 결제 건수 |
+| 결제 | `cancel_ratio` | 파생 | 해지 결제 비율 |
+| 결제 | `daily_plan_price` | 파생 | 마지막 요금제의 하루 가격 (정가 ÷ 기간) |
+| 결제 | `last_plan_days` | 파생 | 마지막 요금제 기간 |
+| 결제 | `is_discounted` | 파생 | 할인 결제 경험 (0/1) |
+| 청취량 | `secs_7d_sum` · `secs_14d_sum` · `secs_30d_sum` | 파생 | 최근 7 · 14 · 30일 청취 시간 합 |
+| 청취량 | `secs_7d_mean` · `secs_14d_mean` · `secs_30d_mean` | 파생 | 같은 기간, 청취한 날 하루 평균 |
+| 청취량 | `secs_trend_14d` | 파생 | 최근 14일 합 − 직전 14일 합 (음수 = 감소) |
+| 청취량 | `total_day` | 파생 | 청취한 날 수 |
+| 청취량 | `monthly_total_sec_mean` | 파생 | 청취한 날 하루 평균 청취 시간 |
+| 습관 | `days_since_last_log` | 파생 | 마지막 청취 후 지난 일수 |
+| 습관 | `unique_mean` | 파생 | 하루 평균 고유 곡 수 |
+| 습관 | `ration_almost` | 파생 | 곡을 거의 끝까지 들은 비율 |
+| 습관 | `ratio_25` | 파생 | 곡을 25% 미만만 들은 비율 |
+| 회원 | `tenure_days` | 파생 | 가입 후 지난 일수 |
+| 회원 | `city` | 원본 | 거주 도시 코드 |
+| 회원 | `registered_via` | 원본 | 가입 경로 코드 |
 
-- 새 업무 생기면 브랜치 추가 (한 사람이 여러 개 가능): `git checkout main && git pull && git checkout -b feature/작업명`
+</details>
+
+---
+
+## 4. 모델링 · 평가
+
+### 4-1. 모델 · 검증 방법
+
+**5개 모델을 같은 분할 · 같은 교차검증 · 같은 튜닝 횟수로 비교함** (`common/`).
+
+- **로지스틱 회귀**: 기준 모델 — 단순하고 해석 쉬움
+- **랜덤 포레스트**: 배깅 계열 대표
+- **XGBoost**: 부스팅 계열 대표
+- **LightGBM · CatBoost**: 빠른 부스팅 · 범주 변수에 강한 부스팅
+
+범주 변수(`city` · `registered_via`): 코드 숫자에 크기 · 순서 의미가 없으므로 로지스틱 회귀는 원-핫 인코딩, CatBoost는 범주로 지정해 학습. 나머지 트리 모델은 코드 그대로 사용 (트리는 값을 여러 번 나눠 코드별로 구분 가능)
+
+검증 절차: train 7만 명 안에서 5-fold 층화 교차검증(OOF) → Optuna 30회 튜닝 (test 미사용) → OOF로 임계값 결정 (Recall ≥ 0.75) → 최종 1개만 test 3만 명으로 채점
+
+### 4-2. 평가 지표
+
+- **Log Loss**: Kaggle 공식 지표 — 확률의 정확도, 동률 시 판단
+- **PR-AUC**: 모델 선정 기준 — 불균형 데이터에서 이탈 클래스 성능을 ROC-AUC보다 잘 드러냄 [2]. 무작위 기준값 = 이탈률 0.066
+- **Recall · Precision**: 임계값 적용 후 운영 성능 (KPI)
+- **ROC-AUC · Accuracy**: 참고용 — 불균형이라 높게 나옴
+
+### 4-3. 결과 비교
+
+**CatBoost(튜닝) 최종 선정. 부스팅 3종 · 랜덤 포레스트는 PR-AUC 차이가 fold 편차 안이라 동률이고, Log Loss가 가장 낮은 CatBoost를 선택함.**
+
+| 모델 | Log Loss ↓ | PR-AUC ↑ (±fold 표준편차) | Precision (Recall 0.75) | test PR-AUC | 학습 시간 | 판정 |
+|---|---|---|---|---|---|---|
+| **CatBoost** | **0.1550** | **0.536** (±0.021) | 0.344 | 0.529 | 41초 | **최종** |
+| XGBoost | 0.1573 | 0.534 (±0.022) | 0.345 | **0.530** | **2초** | 동률 |
+| LightGBM | 0.1612 | 0.531 (±0.023) | **0.345** | 0.529 | 3초 | 동률 (확률 부풀려짐) |
+| 랜덤 포레스트 | 0.1562 | 0.530 (±0.024) | 0.340 | 0.528 | 58초 | 동률 |
+| 로지스틱 회귀 | 0.1638 | 0.488 (±0.023) | 0.327 | 0.486 | 14초 | 탈락 (기준 모델) |
+
+- 모두 튜닝 후 기준 (로지스틱은 튜닝 효과가 없어 기본 설정)
+- 앙상블(상위 2개 가중평균): +0.0014 < 기준 0.01 → 미채택
+- LightGBM: 튜닝이 이탈자 가중치를 크게 골라 확률이 실제보다 높게 나옴 → Log Loss 악화
+
+<details>
+<summary><b>선정 규칙 · 튜닝 전후 비교</b></summary>
+
+<br>
+
+선정 규칙
+
+1. 모델 종류별 OOF PR-AUC 최고 1개를 후보로 선정
+2. 1위와 차이 ≤ 1위의 fold 표준편차 → 동률
+3. 동률이면 Log Loss → 속도 → 해석 · 운영 순으로 결정
+4. 상위 2개 앙상블이 단독보다 PR-AUC +0.01 이상이면 채택
+5. 최종 1개로 test 채점 → 앱 · 제출 (`analysis/final.py`)
+
+| 실험 | Log Loss | PR-AUC | 튜닝 효과 |
+|---|---|---|---|
+| CatBoost 기본 → 튜닝 | 0.1554 → 0.1550 | 0.535 → 0.536 | +0.001 |
+| XGBoost 기본 → 튜닝 | 0.1599 → 0.1573 | 0.515 → 0.534 | +0.018 |
+| LightGBM 기본 → 튜닝 | 0.1556 → 0.1612 | 0.530 → 0.531 | +0.001 (확률 악화) |
+| 랜덤 포레스트 기본 → 튜닝 | 0.1593 → 0.1562 | 0.518 → 0.530 | +0.012 |
+| 로지스틱 기본 → 튜닝 | 0.1638 → 0.1637 | 0.488 → 0.488 | 변화 없음 |
+
+출처: [results/train_set/SUMMARY.md](results/train_set/SUMMARY.md) (`python analysis/compare.py`로 자동 생성)
 
 </details>
 
 <details>
-<summary><b>처음 한 번 설정</b> — 받기 → 설치 → 내 브랜치 → 데이터 → 실행 확인</summary>
+<summary><b>불균형 처리 비교 — 리샘플링 · 가중치를 쓰지 않은 이유</b></summary>
 
 <br>
 
-**① 저장소 받기**
+**데이터를 그대로 두고 임계값으로 조정하는 방식이 가장 좋음.** 리샘플링 · 가중치는 순위 능력(PR-AUC)을 올리지 못하고 확률만 부풀림 (LightGBM 기본, 5-fold OOF, 리샘플링은 fold의 학습 부분에만 적용).
+
+| 방법 | PR-AUC | Log Loss | Precision (Recall 0.80) | 0.5 기준 Precision / Recall |
+|---|---|---|---|---|
+| **그대로 (채택)** | **0.528** | **0.156** | 0.274 | 0.68 / 0.29 |
+| 이탈자 가중치 2배 | 0.528 | 0.163 | 0.275 | 0.55 / 0.46 |
+| 이탈자 가중치 14배 (완전 균형) | 0.521 | 0.308 | 0.271 | 0.34 / 0.75 |
+| 언더샘플링 (유지자를 이탈자 수로) | 0.490 | 0.410 | 0.264 | 0.29 / 0.78 |
+| 오버샘플링 (이탈자 복제) | 0.521 | 0.312 | 0.268 | 0.34 / 0.75 |
+| 양쪽 3.5만 명씩 맞춤 | 0.518 | 0.316 | 0.271 | 0.34 / 0.76 |
+
+- 균형을 맞추면 0.5 기준에서 Recall은 오르고 Precision은 떨어짐 → 임계값을 낮춘 것과 같은 효과
+- 임계값을 따로 정하는 우리 방식에서는 효과 없음 (Precision 0.264 ~ 0.275로 동일)
+- 확률이 부풀려져 Log Loss · 예상 순이익 계산이 틀어짐
+- 근거: van den Goorbergh et al. (2022) [9] · Elor & Averbuch-Elor (2022) [10]
+
+</details>
+
+### 4-4. 임계값 선정 · 위험 등급
+
+**임계값 0.10 (OOF Recall 0.75 지점). 이보다 낮추면 추가로 연락하는 회원의 실제 이탈률이 전체 평균(6.6%)과 같아져 모델을 쓰는 의미가 없음.**
+
+| 이탈 확률 구간 | 회원 수 (test) | 구간 내 실제 이탈률 | 판단 |
+|---|---|---|---|
+| 0.30 이상 | 2,065 | 51% | 고위험 |
+| 0.10 ~ 0.30 | 2,381 | 19% | 중위험 (평균의 약 3배) |
+| 0.045 ~ 0.10 | 1,275 | **5%** | 평균(6.6%) 이하 → 연락 효과 없음 |
+| 0.045 미만 | 24,279 | 2% | 저위험 |
+
+- **효율**: Recall 0.80(임계값 0.045) 대비 연락 인원 23% 감소 (19.1% → 14.8%), Recall은 3.3%p만 감소 (0.798 → 0.765)
+- **손익분기**: 연락 1건이 이익인 조건 = 이탈 확률 × 회복률 × 월 요금 × 유지 개월 > 1인당 비용. 앱 기본 가정(회복률 20% · NT$149 · 6개월)에서 임계값 0.10 = 1인당 NT$17까지 이익 → 메시지 · 푸시 같은 저비용 대응 기준
+- **확률 신뢰도**: 예측 평균 6.7% vs 실제 6.6% → 확률을 그대로 비용 계산에 써도 됨
+
+| 위험 등급 | 기준 (이탈 확률) | 회원 비율 | 실제 이탈률 | 전체 이탈자 중 | 대응 |
+|---|---|---|---|---|---|
+| 고위험 | 0.32 이상 (Recall 0.5 지점) | 6.4% | 52.5% | 50.6% | 쿠폰 등 비용 큰 대응 (NT$57까지 이익) |
+| 중위험 | 0.10 이상 (최종 임계값) | 8.5% | 20.1% | 25.8% | 안내 · 추천 메시지 |
+| 저위험 | 0.10 미만 | 85.2% | 1.8% | 23.5% | 대응 없음 |
+
+- **KPI**: test Recall 0.765 · Precision 0.340 → 목표(Recall 0.75) 달성
+- **Top-decile lift 6.5**: 상위 10%에 연락하면 이탈자 65% 포착 [3]
+
+SHAP 상위 변수 [5]
+
+1. `last_ok_renew`: 1이면 이탈 감소 — 자동 갱신을 켜 둔 회원은 거의 남음
+2. `secs_30d_sum`: 많을수록 감소 — 최근 한 달 많이 들은 회원
+3. `tx_cnt`: 많을수록 감소 — 오래 결제한 충성 회원
+4. `daily_plan_price`: 높을수록 증가 — 가격 부담
+5. `registered_via`: 가입 경로별 차이 (경로 4 · 3에서 이탈 높음)
+
+### 4-5. 기준일 설정 · 누수 점검
+
+**변수 기준일을 공식 라벨 코드와 같은 2017-01-31로 설정함.** 처음에는 2/28로 잡아 2월 만료 회원의 2월 갱신 결제(= 정답)와 만료 후 청취 기록이 변수에 섞였고, 이를 찾아 수정함 [8].
+
+| 점검 | 기준일 2/28 (수정 전) | 기준일 1/31 (수정 후) |
+|---|---|---|
+| `last_ok_renew` 단독 AUC | 0.933 | 0.822 |
+| `days_since_last_log` 단독 AUC | 0.71 | 0.53 |
+| 최종 모델 OOF PR-AUC | 0.838 | 0.536 |
+| Recall 0.80일 때 Precision | 0.70 | 0.28 |
+| Kaggle Log Loss (Private) | 0.124 | **0.110** |
+
+- 수정 전 높은 점수는 정답 정보가 섞인 결과 → 수정 후 점수가 실제 운영 성능
+- 2월 만료 회원 중 2월에 정상 결제한 회원의 이탈률 1.3% vs 결제 없는 회원 29.8% → 2월 결제가 곧 정답
+- 수정 전 결과 기록: `archive/sample_set_before_leak_fix/` · 점검 과정: [reports/2_leak_check.ipynb](reports/2_leak_check.ipynb)
+
+---
+
+## 5. 시스템 화면
+
+**메뉴 5개: 현황 파악 → 위험 회원 → 원인 → 대응 순서로 구성함.**
+
+<!-- 배포 후 아래 링크 교체 -->
+- **Live Demo**: (배포 예정)
+- **페이지별 안내**: [docs/APP_GUIDE.md](docs/APP_GUIDE.md)
+
+| 메뉴 | 질문 | 내용 |
+|---|---|---|
+| 01 이탈 현황 | 지금 상황은? | 전체 이탈률 · 위험 등급별 규모 · 주요 이탈 신호 |
+| 02 위험 회원 관리 | 누가, 왜 위험한가? | 위험 회원 목록 · 회원 상세 진단 (원인 상위 3개 · What-if) |
+| 03 원인 · 패턴 분석 | 어떤 패턴에서 이탈하나? | 결제 · 청취 패턴별 실제 이탈률 · 영향 변수 |
+| 04 리텐션 전략 · 캠페인 | 누구에게 무엇을, 몇 명까지? | 원인별 대응 · 메시지 생성 · 예산별 예상 순이익 |
+| 05 모델 관리 | 숫자의 근거는? | 모델 성능 비교 · 최종 모델 평가 · 선정 근거 |
+
+<details>
+<summary><b>화면 미리보기</b></summary>
+
+<br>
+
+<!-- 스크린샷을 docs/images/에 저장한 뒤 각 img 줄 앞뒤의 주석 표시를 지우기 -->
+
+**01 이탈 현황**
+<!-- <img src="docs/images/app_01_dashboard.png" width="100%"> -->
+
+**02 위험 회원 관리**
+<!-- <img src="docs/images/app_02_risk.png" width="100%"> -->
+
+**03 원인 · 패턴 분석**
+<!-- <img src="docs/images/app_03_patterns.png" width="100%"> -->
+
+**04 리텐션 전략 · 캠페인**
+<!-- <img src="docs/images/app_04_campaign.png" width="100%"> -->
+
+**05 모델 관리**
+<!-- <img src="docs/images/app_05_models.png" width="100%"> -->
+
+</details>
+
+<details>
+<summary><b>화면 숫자의 종류 · 앱 파일 구성</b></summary>
+
+<br>
+
+- **실측**: 데이터 정답 그대로 — 전체 이탈률, 패턴별 이탈률
+- **예측**: 최종 모델의 test 회원 이탈 확률 — 위험 등급, 회원별 확률
+- **해석**: SHAP으로 확률을 올리고 내린 요인 (%p) — 주요 원인
+- **가정**: 사람이 정한 값 — 1인당 비용, 회복률, 예상 순이익
+
+| 파일 | 역할 |
+|---|---|
+| `app/app.py` | 메뉴 · 공통 틀 · 사이드바 |
+| `app/core.py` | 데이터 · SHAP · 변수 표시 이름 · 원인 묶음 · 대책 |
+| `app/predict.py` | 최종 모델 불러와 예측 |
+| `app/ai_message.py` | 리텐션 메시지 생성 · 점검 · 발송 기록 (CRM 미연동) |
+| `app/views/` | 메뉴별 화면 |
+
+</details>
+
+---
+
+## 6. 실행 방법
 
 ```bash
 git clone https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN38-2nd-2Team.git
 cd SKN38-2nd-2Team
-```
-- 이미 폴더가 있으면 생략 → `git remote -v`로 연결만 확인
-
-**② 패키지 설치** (처음 · 패키지 없을 때만)
-
-```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt    # macOS xgboost 에러 시: brew install libomp
+python3 -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt                         # Python 3.10 ~ 3.12
 ```
 
-**③ 내 브랜치로 이동** (한 번 바꾸면 계속 유지)
-
-```bash
-git checkout feature/내브랜치        # 예: git checkout feature/lgbm
-```
-
-**④ 데이터 준비**
-- 공유 드라이브 `sample_set.csv` → `data/` 폴더에 저장
-- 분할 파일 `sample_set_split.csv`는 첫 실행 때 자동 생성 (누가 만들어도 동일)
-
-**⑤ 실행 확인**
-
-```bash
-python models/xgb.py --no-tune --dry   # 리허설 학습 (에러 없으면 OK)
-streamlit run app/app.py               # 앱 실행
-```
-
-</details>
+1. 공유 드라이브의 `train_set.csv`를 `data/` 폴더에 저장
+2. 앱 실행: `python -m streamlit run app/app.py` (`python -m`을 붙여야 가상환경의 streamlit이 실행됨)
 
 <details>
-<summary><b>매일 작업 루틴</b> — 시작 전 pull · 작업 후 push</summary>
+<summary><b>모델 학습 · 비교 · 제출 명령 · 폴더 구조</b></summary>
 
 <br>
 
-**① 시작 전: 최신 코드 반영**
+| 순서 | 명령 | 결과 |
+|---|---|---|
+| 1 | `python models/{모델}.py --no-tune` → `python models/{모델}.py` | 기본 · 튜닝 점수 (`1_scores/`) |
+| 2 | `python analysis/compare.py` | 비교표 · 추천 모델 (`SUMMARY.md`) |
+| 3 | `python analysis/final.py --model {이름}` | 최종 모델 · test 점수 → 앱 반영 |
+| 4 | `python analysis/shap_report.py --model {이름}` | SHAP 그림 |
+| 5 | `python analysis/kaggle_submit.py --model {이름}` | Kaggle 제출 파일 (907,471명, 기준일 2017-03-31) |
 
-```bash
-git branch                    # * 표시가 내 브랜치인지 확인 (VS Code 왼쪽 아래에도 보임)
-git checkout feature/내브랜치   # 내 브랜치가 아닐 때만
-git pull origin main          # main 최신 내용을 내 브랜치에 반영
-```
-
-**② 작업 후: 업로드**
-
-```bash
-git add 수정한파일경로          # 올릴 파일만 선택 (git add . 금지)
-git status                    # 올라갈 파일 확인 (필수)
-git commit -m "업무: 작업 내용"
-git push
-```
-
-| 명령어 | 역할 |
-|---|---|
-| `git add` | 업로드할 파일 선택 |
-| `git status` | 변경 파일 확인 |
-| `git commit` | 변경 사항 기록 |
-| `git push` | GitHub에 업로드 |
-
-- 커밋 메시지: `업무: 작업 내용` (예: `lgbm: 튜닝 30회 + tx_cnt 제외 실험`)
-
-</details>
-
-<details>
-<summary><b>PR · 병합</b></summary>
-
-<br>
-
-1. GitHub에서 **Compare & pull request** 클릭
-2. 방향 확인: **`main` ← `feature/내브랜치`**
-3. 변경 내용 작성 후 PR 생성
-4. PM 확인 후 병합 → 디스코드 공지
-5. 공지 후 전원 `git pull origin main`
-
-</details>
-
-<details>
-<summary><b>규칙 · 파일 관리</b></summary>
-
-<br>
-
-**작업**
-- `main` 직접 push 금지 → 본인 브랜치에서 작업 후 PR로 병합
-- `common/`, `analysis/`, 다른 담당자 모델 파일 수정 금지 (변경 필요 시 PM에게 요청)
-- `SUMMARY.md` · `2_compare_*` · `3_final/` 커밋은 PM만
-- 데이터 변경은 `feature/data`에서만 → 팀 공지 + 공유 드라이브 업데이트
-
-**파일 관리**
-
-| 폴더 | 관리 |
-|---|---|
-| `data/` | GitHub 미업로드 · 드라이브 공유 |
-| `_models/` | 최종 모델(`xgb_base` · `rf_base`)만 GitHub · 개인 실험 모델은 개인 PC → 후보만 드라이브 |
-| `_preds/` | 최종 모델 예측만 GitHub · 나머지는 개인 PC → 후보만 드라이브 |
-
-</details>
-
-<details>
-<summary><b>변경 사항 공유 양식</b> — push 전 디스코드에 공유 후 push</summary>
-
-<br>
+모델: `logreg` · `rf` · `xgb` · `lgbm` · `cat` · 리허설: `--dry`
 
 ```
-- 커밋 메시지 (변경 사항 요약) :
-- 변경될 파일 :
+SKN38-2nd-2Team/
+├── data/            변수 생성 코드 (데이터 파일은 공유 드라이브)
+├── common/          팀 공통 기준 (분할 · CV · 지표 · 학습 절차)
+├── models/          모델 정의 (logreg · rf · xgb · lgbm · cat)
+├── experiments/     모델별 실험 노트북 (담당자별)
+├── notebooks/       파이프라인 통합 실행
+├── reports/         분석 노트북 모음 (EDA · 누수 점검 · 변수 분석 · 학습 · 지표 · 최종 평가)
+├── analysis/        비교 · 최종 선정 · SHAP · 오분류 · Kaggle 제출
+├── results/train_set/   점수 · 비교표 · 최종 모델 · SHAP
+├── archive/         누수 수정 전 결과 기록 (앱 · 학습에 쓰지 않음)
+├── app/             Streamlit 앱
+└── docs/            FEATURES · MODELING · APP_GUIDE · COLLABORATION
 ```
+
+- 분석 노트북 안내: [reports/README.md](reports/README.md)
+- 변수 정의서: [docs/FEATURES.md](docs/FEATURES.md)
+- 모델 실험 방법: [docs/MODELING.md](docs/MODELING.md)
+- 팀 작업 규칙: [docs/COLLABORATION.md](docs/COLLABORATION.md)
 
 </details>
 
 ---
 
-## 폴더 구조
+## 7. 한계 · 개선 방향
 
-```
-kkbox-churn/
-├── common/          팀 공통 규칙 (분할·CV·지표·학습 절차)         수정 금지 (팀 합의)
-├── models/          모델별 정의 logreg · lgbm · xgb · rf         담당자만, '수정 영역'만
-├── experiments/     담당자별 실험 노트북 · 보고서                 담당자 자유
-├── analysis/        점검 · 비교 · 최종 · SHAP · 오분류 · 캐글 제출    실행만
-├── notebooks/       integration.ipynb (점검 → 비교 → 최종)
-├── app/             Streamlit 앱 (app.py · core.py · views/ 5개 메뉴)
-├── data/            변수 생성 코드만 (data_load.py · Sampling.py) ※ 데이터 파일은 드라이브
-├── results/sample_set/  실험 점수 · 비교 · 최종 · SHAP · 모델 파일
-├── docs/            MODELING.md (모델링 가이드) · APP_GUIDE.md (앱 페이지 안내)
-├── .streamlit/      앱 테마 (KKBox 블루)
-└── .github/         PR 템플릿
-```
+- **표본**: 전체 99만 명 중 10만 명만 사용 → 전체 회원으로 확장 학습
+- **놓친 이탈자**: 놓친 이탈자의 98%가 자동 갱신을 켜 둔 회원 → 결제 실패 · 카드 만료 등 행동 기록에 안 남는 이유로 이탈 추정. 결제 실패 이력 · 고객 문의 등 새 정보 필요
+- **청취 변수 약함**: 기준일 수정 후 청취 변수 단독 AUC 0.51 ~ 0.55 → 과거 이탈 이력 등 결제 이력 변수 보강
+- **캠페인 효과**: 쿠폰을 받으면 실제로 남는지는 모델이 알 수 없음 → 실제 적용 시 A/B 테스트
+- **순서 정보**: 30일 청취를 합계 · 평균으로 요약해 날짜별 흐름은 버림 → 순서를 쓰는 딥러닝 (RNN · 1D-CNN). 단 표 데이터에선 트리 모델이 대체로 우세 [7]
+- **시점**: 2017년 데이터 → 최신 데이터로 재학습
 
----
+### 트러블슈팅
 
-## 데이터
+**개발 중 발생한 주요 문제와 조치. 전체 기록은 [학습 결과서 2-9](docs/training_report.md#2-9-트러블슈팅).**
 
 <details>
-<summary><b>원본 데이터</b> — Kaggle WSDM KKBox Churn Prediction (4개 테이블)</summary>
+<summary><b>문제 · 원인 · 조치</b></summary>
 
 <br>
 
-| 테이블 | 내용 | 키 |
+| 문제 | 원인 | 조치 |
 |---|---|---|
-| `train.csv` | 회원별 이탈 정답 | msno |
-| `transactions.csv` | 결제·갱신 거래 이력 | msno + 거래일 |
-| `members_v3.csv` | 가입 정보 | msno |
-| `user_logs.csv` | 일별 청취 기록 | msno + 날짜 |
-
-<details>
-<summary>train — 정답</summary>
-
-| 변수 | 뜻 | 사용 |
-|---|---|---|
-| `msno` | 회원 ID (암호화) | 키 |
-| `is_churn` | 이탈 = 1 (멤버십 만료 후 30일 안에 재구독 안 함) | 정답 |
-
-</details>
-
-<details>
-<summary>transactions — 결제·갱신</summary>
-
-| 변수 | 뜻 | 사용 |
-|---|---|---|
-| `payment_method_id` | 결제 수단 코드 | X |
-| `payment_plan_days` | 요금제 기간 (일) | O |
-| `plan_list_price` | 요금제 정가 (NT$) | O |
-| `actual_amount_paid` | 실결제액 (NT$) | O |
-| `is_auto_renew` | 자동갱신 여부 | O |
-| `transaction_date` | 거래일 | O |
-| `membership_expire_date` | 멤버십 만료일 | O (정렬용) |
-| `is_cancel` | 해지 거래 여부 | O |
-
-</details>
-
-<details>
-<summary>members_v3 — 가입 정보</summary>
-
-| 변수 | 뜻 | 사용 |
-|---|---|---|
-| `city` | 도시 코드 | O |
-| `bd` | 나이 (0·음수·1000 이상 등 이상치 많음) | X |
-| `gender` | 성별 (결측 많음) | X |
-| `registered_via` | 가입 경로 코드 | O |
-| `registration_init_time` | 가입일 | O |
-
-</details>
-
-<details>
-<summary>user_logs — 일별 청취</summary>
-
-| 변수 | 뜻 | 사용 |
-|---|---|---|
-| `date` | 청취 날짜 | O |
-| `num_25` | 곡 길이 25% 미만 재생한 곡 수 | O |
-| `num_50` | 25~50% 재생 | O (분모) |
-| `num_75` | 50~75% 재생 | O (분모) |
-| `num_985` | 75~98.5% 재생 | O |
-| `num_100` | 98.5% 이상 재생 | O |
-| `num_unq` | 고유 곡 수 | O |
-| `total_secs` | 총 재생 시간 (초, 0~86400으로 자름) | O |
-
-</details>
-
-</details>
-
-<details>
-<summary><b>모델 변수 22개</b> — <code>sample_set.csv</code></summary>
-
-<br>
-
-| 항목 | 내용 |
-|---|---|
-| 회원 | 100,000명 · 이탈 6,597명 (6.6%) · 결측 없음 · `msno` 없음 (행 번호 = 회원 ID) |
-| 분할 | train 70,000 / test 30,000 (층화 7:3, `random_state=42`) · 첫 실행 때 `common/data.py`가 `sample_set_split.csv` 자동 생성 → 누가 만들어도 동일 |
-| 기준일 | **2017-02-28** 이날까지의 거래·로그만 사용 (가입 기간만 2017-03-01 기준) |
-| 생성 코드 | `data/data_load.py` 원본 4개 테이블 → 변수 추출 · `data/Sampling.py` 층화추출·저장 |
-| SHAP | 최종 모델 xgb_base 평균 \|SHAP\| 순위 |
-
-| 묶음 | 변수 | 뜻 | 단위 | SHAP |
-|---|---|---|---|---|
-| 결제·갱신 | `last_ok_renew` | 마지막 거래가 자동갱신 켜짐 + 해지 아님 (1 → 이탈 0.3%, 0 → 41.5%) | 0/1 | **1** |
-| | `daily_plan_price` | 마지막 거래 하루 정가 = 정가 ÷ 요금제 기간 | NT$/일 | 4 |
-| | `tx_cnt` | 전체 거래 수 | 건 | 2 |
-| | `cancel_ratio` | 해지 거래 비율 | 0~1 | 5 |
-| | `last_plan_days` | 마지막 거래 요금제 기간 (30 = 월정액) | 일 | |
-| | `is_discounted` | 실결제액 < 정가인 거래가 한 번이라도 있음 | 0/1 | |
-| 청취량 | `secs_7d_sum` · `secs_14d_sum` · `secs_30d_sum` | 최근 7·14·30일 청취 시간 합 | 초 | – · 9 · – |
-| | `secs_7d_mean` · `secs_14d_mean` · `secs_30d_mean` | 같은 기간, 청취한 날 하루 평균 | 초 | 10 · – · 8 |
-| | `secs_trend_14d` | 최근 14일 합 − 직전 14일 합 (음수 = 감소) | 초 | |
-| | `monthly_total_sec_mean` | 전체 기간 청취 시간 ÷ 청취한 날 수 (이름과 달리 **일평균**) | 초 | |
-| | `total_day` | 청취 기록이 있는 날 수 | 일 | 7 |
-| 청취 습관 | `days_since_last_log` | 기준일 − 마지막 청취일 | 일 | 3 |
-| | `unique_mean` | 청취한 날 평균 고유 곡 수 | 곡 | |
-| | `ration_almost` | 75% 이상 들은 곡 비율 (num_985 + num_100) ÷ 전체 재생, 일별 평균 | 0~1 | |
-| | `ratio_25` | 25% 미만 듣고 넘긴 곡 비율, 일별 평균 | 0~1 | |
-| 가입 정보 | `tenure_days` | 가입 후 지난 날 (기준일 이후 가입은 음수) | 일 | 6 |
-| | `registered_via` · `city` | 가입 경로 · 도시 코드 (범주) | 코드 | |
-
-**0 처리 (코드 기준)**
-- 거래·로그가 없으면 0으로 채움 → 로그 없는 회원 0.8%는 `days_since_last_log` = 0 (`total_day` = 0으로 구분)
-- `daily_plan_price`: 요금제 기간 0이면 0 · `total_secs`: 하루 0~86,400초로 자름
+| 내부 PR-AUC 0.83인데 Kaggle 점수 부진 | 기준일 2/28 → 정답 기간 결제가 변수에 포함 (누수) | 기준일 1/31로 수정 → PR-AUC 0.53 · Kaggle 0.124 → 0.110 |
+| 앱에 수정 전 데이터가 선택지로 노출 | 앱이 `results/*/3_final` 폴더를 모두 탐색 | 수정 전 결과를 `archive/`로 이동 |
+| 병합 후 임계값 기준 · CatBoost 범주 처리 되돌림 | 이전 버전 공통 파일로 덮어쓴 커밋 | 공통 설정 복구 후 CatBoost · LightGBM 재학습 |
+| CatBoost 범주 변수 오류 | 범주 코드가 실수(1.0)로 저장 | 파이프라인에서 정수 변환 후 범주 지정 |
+| LightGBM 튜닝 후 Log Loss 악화 | 튜닝이 이탈자 가중치 선택 → 확률 부풀림 | 선정 기준을 PR-AUC로, Log Loss는 동률 판단용 |
 
 </details>
 
 ---
 
-## 모델링
+## 8. 팀 소개
 
-<details>
-<summary><b>공통 기준</b> — 모든 모델이 같은 조건으로 비교됨 (<code>common/</code>)</summary>
+<!-- 프로필 사진은 GitHub 아바타 자동 표시. 이현지 님 GitHub 아이디 받으면 USERNAME 세 곳 교체 -->
 
-<br>
-
-| 항목 | 기준 |
-|---|---|
-| 분할 | train/test 층화 **7:3** (`common/data.py`가 `data/sample_set_split.csv` 자동 생성·고정) |
-| CV | StratifiedKFold 5, shuffle, random_state 42 → 전원 같은 fold |
-| 튜닝 | Optuna, CV PR-AUC 최대화 (trial 0 = 기본값) |
-| 임계값 | OOF Recall ≥ 0.80 중 가장 높은 값 |
-| 비교 | OOF PR-AUC (test는 최종 1회만 공개) |
-| 동률 | 1등과 차이 ≤ 1등 fold 표준편차 → log_loss · 속도 · 해석으로 결정 |
-| 앙상블 | 상위 2개 가중평균이 단독보다 PR-AUC +0.01 이상일 때만 채택 |
-| 전처리 | 모델별 자유, `make_model` 안 Pipeline (fold 안에서만 fit → 누수 없음) |
-
-</details>
-
-<details>
-<summary><b>담당 · 파일</b></summary>
-
-<br>
-
-| 모델 | 담당 | 파일 | 상태 |
-|---|---|---|---|
-| XGBoost | 김예준 | `models/xgb.py` | 기본값 완료 · **현재 최종 모델** |
-| 랜덤 포레스트 | 김예준 | `models/rf.py` | 기본값 완료 |
-| 로지스틱 회귀 | 한기현 | `models/logreg.py` | 기본 틀만 (실험 예정) |
-| LightGBM | 노지훈 | `models/lgbm.py` | 기본 틀만 (실험 예정) |
-
-각자 `models/{모델}.py`의 **수정 영역**(DROP · BASE · space · make_model)과 `experiments/{모델}/`만 수정
-
-</details>
-
-<details>
-<summary><b>실행 순서</b></summary>
-
-<br>
-
-| 단계 | 명령 | 결과 |
-|---|---|---|
-| 0. 데이터 점검 | `python analysis/check_data.py` | `0_data_check.csv` |
-| 1. 기본값 | `python models/{모델}.py --no-tune` | `{모델}_base` |
-| 2. 튜닝 | `python models/{모델}.py` | `{모델}_tuned` |
-| 3. 추가 실험 | `--tag v2 --note "변경 내용"` | `{모델}_v2` |
-| 4. 해석 | `python analysis/shap_report.py --model 이름` · `errors.py --model 이름` | `4_figures/` · `5_errors/` |
-| 5. 비교 | `python analysis/compare.py` | `2_compare_*`, 추천 모델 |
-| 6. 최종 | `python analysis/final.py` | `3_final/` (test 점수 · 앱용 정의) |
-| 7. 캐글 제출 | `python analysis/kaggle_submit.py --model xgb_base` | `kaggle/submission_*.csv` |
-
-공통 옵션: `--data 파일명` · `--dry` (2만 명·3 trials 리허설) · `--n-trials N`
-
-</details>
-
-<details>
-<summary><b>결과</b> — XGBoost vs 랜덤 포레스트 (기본값, 튜닝 전)</summary>
-
-<br>
-
-| 모델 | OOF PR-AUC (±std) | OOF log_loss | 학습 시간 | test PR-AUC · Recall · Precision |
-|---|---|---|---|---|
-| **xgb_base (최종)** | **0.829** (±0.014) | **0.084** | 6.0초 | 0.828 · 0.813 · 0.667 |
-| rf_base | 0.827 (±0.011) | 0.086 | 9.7초 | |
-
-- 차이 0.002 < fold 표준편차 → **동률** → log_loss · 속도 우위로 **xgb_base 선택**
-- 앙상블(xgb 0.5 + rf 0.5) +0.004 < 0.01 → 미채택 · 임계값 0.237
-- 혼동행렬 (test 30,000명): 이탈 1,979명 중 1,608명 탐지 (81%), 오탐 804명
-- lgbm · logreg 결과가 들어오면 `compare.py` → `final.py` 다시 실행해 최종 모델 재선정
-- 상세: [results/sample_set/SUMMARY.md](results/sample_set/SUMMARY.md)
-
-</details>
-
-<details>
-<summary><b>결과 폴더</b> — <code>results/{데이터}/</code></summary>
-
-<br>
-
-| 경로 | 내용 | git |
-|---|---|---|
-| `SUMMARY.md` | 전체 요약 (compare · final 실행 시 자동 갱신) | O |
-| `1_scores/*.json` | 실험별 점수 · 파라미터 | O |
-| `2_compare_*` | 전체 실험표 · 모델별 후보 | O (PM) |
-| `3_final/` | 최종 모델 test 점수 · 혼동행렬 · PR 곡선 · 앱용 정의 | O (PM) |
-| `4_figures/` · `5_errors/` | SHAP 그림 · 오분류 분석 | O |
-| `_models/` · `_preds/` | 모델 파일 · 예측 확률 | 최종 모델만 O (아래 참고) |
-
-**모델 · 예측 파일 규칙**
-- **최종 모델 파일**: 팀 공용 기준 모델 (현재 `xgb_base` · `rf_base`) → GitHub 포함
-  - 앱이 이 파일로 화면 생성 → 클론 + `sample_set.csv`만 있으면 앱 바로 실행
-  - 개인정보 없음 (모델 구조 · 행 번호 · 확률만)
-- **실험 파일**: 각자 실험 중 새로 생기는 `.pkl` · `.parquet` → GitHub 자동 제외 (`.gitignore`)
-  - `git add` 해도 안 올라감
-  - 후보 실험만 드라이브 공유 → 앙상블 · 최종 비교에 사용
-- **최종 모델 교체**: PM이 GitHub 반영 (`git add -f`) + 디코 공지 → 전원 `git pull origin main`
-
-</details>
+| <img src="https://github.com/yejun-kim-dev.png" width="90"> | <img src="https://github.com/airnsie-sudo.png" width="90"> | <img src="https://github.com/g3gogogo.png" width="90"> | <img src="https://github.com/USERNAME.png" width="90"> | <img src="https://github.com/aristotle1160.png" width="90"> |
+|:---:|:---:|:---:|:---:|:---:|
+| **김예준** | **한기현** | **노지훈** | **이현지** | **이승화** |
+| [@yejun-kim-dev](https://github.com/yejun-kim-dev) | [@airnsie-sudo](https://github.com/airnsie-sudo) | [@g3gogogo](https://github.com/g3gogogo) | [@USERNAME](https://github.com/USERNAME) | [@aristotle1160](https://github.com/aristotle1160) |
+| PM · 모델 통합 | 모델링 · 학습 결과서 | 데이터 · 모델링 | 전처리 · EDA | 앱 · 발표 |
+| XGBoost · 랜덤 포레스트<br>모델 비교 · 최종 선정<br>Kaggle 제출 | 로지스틱 회귀<br>인공지능 학습 결과서 | 데이터 수집 · 전처리 · EDA<br>LightGBM · CatBoost | 전처리 · EDA 보조<br>데이터 전처리 결과서 | Streamlit 설계 · 개발<br>발표 자료 |
 
 ---
 
-## Streamlit 앱
+## 9. 참고 문헌
 
 <details>
-<summary><b>메뉴 5개</b> — 현황 파악 → 위험 회원 → 원인 → 리텐션 실행</summary>
+<summary><b>근거 문헌 10편</b></summary>
 
 <br>
 
-| 메뉴 | 페이지 | 답하는 질문 | 파일 |
-|---|---|---|---|
-| 01 이탈 현황 | 이탈 현황 | 지금 전체 이탈 상황과 위험 규모는? | `views/dashboard.py` |
-| 02 위험 회원 관리 | 위험 회원 목록 · 회원 상세 진단 | 누가, 왜 위험한가? (What-if 재예측) | `views/risk_list.py` · `diagnose.py` |
-| 03 원인 · 패턴 분석 | 이탈 패턴 분석 | 어떤 행동·결제 패턴에서 이탈이 많은가? | `views/patterns.py` |
-| 04 리텐션 전략 · 캠페인 | 리텐션 액션 · 캠페인 예산 | 누구에게 어떤 메시지를, 몇 명까지? | `views/action.py` · `campaign.py` |
-| 05 모델 관리 (관리자) | 모델 성능 비교 | 이 예측을 얼마나 믿을 수 있나? | `views/models.py` |
-
-</details>
-
-<details>
-<summary><b>숫자의 근거 · 위험 등급</b></summary>
-
-<br>
-
-| 구분 | 의미 | 예 |
-|---|---|---|
-| 실측 | 데이터 정답 그대로 | 전체 이탈률, 패턴별 이탈률 |
-| 예측 | 최종 모델의 test 회원 이탈 확률 | 위험 등급, 회원별 확률 |
-| 해석 | SHAP: 확률을 올리고 내린 요인 (%p) | 주요 원인, 영향 변수 TOP |
-| 가정 | 사람이 정한 값 | 1인당 비용, 회복률, 예상 순이익 |
-
-| 등급 | 기준 |
-|---|---|
-| 고위험 | 이탈 확률 ≥ OOF Recall 0.6 지점 |
-| 중위험 | ≥ 최종 임계값 (OOF Recall 0.8 지점) |
-| 저위험 | 그 아래 (별도 대응 없음) |
-
-</details>
-
-<details>
-<summary><b>앱 파일 · 연결</b></summary>
-
-<br>
-
-| 파일 | 역할 |
-|---|---|
-| `app/app.py` | 메뉴 · 공통 틀 · 사이드바 데이터 선택 |
-| `app/core.py` | 데이터 · SHAP · 변수 표시 이름(`LABEL`) · 원인 묶음(`CAUSE`) · 대책(`ACTION`) |
-| `app/predict.py` | 최종 모델 불러와 예측 |
-| `app/ai_message.py` | 리텐션 메시지 생성 · 점검 · 발송 기록 (Claude API 있으면 사용, 없으면 규칙 템플릿) |
-
-| 앱이 읽는 것 | 경로 | 만드는 명령 |
-|---|---|---|
-| 최종 모델 · 임계값 | `results/{데이터}/3_final/` + `_models/` | `analysis/final.py` |
-| 예측 확률 | `results/{데이터}/_preds/` | `models/{모델}.py` |
-| 모델 비교표 | `results/{데이터}/2_compare_*.csv` | `analysis/compare.py` |
-
-- 발송은 CRM 미연동 → `send_log.json`에 기록만 저장 (git 제외)
-- 페이지별 상세: [docs/APP_GUIDE.md](docs/APP_GUIDE.md)
+1. Chapman, P. et al. (2000). *CRISP-DM 1.0: Step-by-step data mining guide*. SPSS. — 분석 프로세스 구성
+2. Saito, T. & Rehmsmeier, M. (2015). The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets. *PLoS ONE*, 10(3). — PR-AUC
+3. Neslin, S. A. et al. (2006). Defection detection: Measuring and understanding the predictive accuracy of customer churn models. *Journal of Marketing Research*, 43(2). — Top-decile lift
+4. Verbeke, W. et al. (2012). New insights into churn prediction in the telecommunication sector: A profit driven data mining approach. *European Journal of Operational Research*, 218(1). — 이익 기반 평가
+5. Lundberg, S. M. & Lee, S.-I. (2017). A unified approach to interpreting model predictions. *NeurIPS*. — SHAP
+6. Little, R. J. A. & Rubin, D. B. (2019). *Statistical Analysis with Missing Data* (3rd ed.). Wiley. — 결측 처리
+7. Grinsztajn, L., Oyallon, E. & Varoquaux, G. (2022). Why do tree-based models still outperform deep learning on tabular data? *NeurIPS Datasets and Benchmarks*. — 트리 vs 딥러닝
+8. Kaufman, S. et al. (2012). Leakage in data mining: Formulation, detection, and avoidance. *ACM TKDD*, 6(4). — 누수 정의
+9. van den Goorbergh, R. et al. (2022). The harm of class imbalance corrections for risk prediction models. *JAMIA*, 29(9). — 리샘플링의 확률 왜곡
+10. Elor, Y. & Averbuch-Elor, H. (2022). To SMOTE, or not to SMOTE? *arXiv:2201.08528*. — 강한 분류기에서 균형 맞추기 효과 없음
 
 </details>
