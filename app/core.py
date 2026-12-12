@@ -15,8 +15,8 @@ from common.data import load_data
 from common.evaluate import threshold_at_recall
 
 # ── 색 ──  BRAND = KKBOX 공식 블루(#09CEF6, 로고·포인트만) / 채움색 = 막대·도넛 / 글자색 = 흰 배경 대비 4.5:1 이상 (WCAG AA)
-BRAND, CYAN, CYAN_L, NAVY, RED, AMBER, GREEN, GRAY = "#09CEF6", "#139FD6", "#BDEBFA", "#10263B", "#EF4F6E", "#F5A524", "#1FA971", "#5F6F7E"
-INK = "#0077A8"  # 강조 글자 (파랑)
+BRAND, CYAN, CYAN_L, NAVY, RED, AMBER, GREEN, GRAY = "#00C8E0", "#00C8E0", "#BFF1F7", "#10263B", "#EF4F6E", "#F5A524", "#1FA971", "#5F6F7E"
+INK = "#0E8EA0"  # 강조 글자 (시안 계열 · 흰 배경 대비 확보) / 버튼 = config.toml primaryColor #00C8E0
 INK_OF = {RED: "#C8294D", AMBER: "#9A5B00", GREEN: "#0F7A4C", CYAN: INK, BRAND: INK}
 
 
@@ -50,11 +50,11 @@ LABEL = {
     "total_day": ("청취 일수", "d"), "monthly_total_sec_mean": ("월 평균 청취", "h"), "unique_mean": ("평균 곡 수", "n"),
     "ration_almost": ("거의 끝까지 들은 비율", "p"), "ratio_25": ("25% 미만 청취 비율", "p"),
     # 22개 변수 추가분
-    "last_ok_renew": ("정상 갱신 (자동갱신·미해지)", "b"), "cancel_ratio": ("해지 비율", "p"), "daily_plan_price": ("하루 요금", "n"),
+    "last_ok_renew": ("자동갱신", "b"), "cancel_ratio": ("해지 비율", "p"), "daily_plan_price": ("하루 요금", "n"),
     "secs_7d_sum": ("최근 7일 청취", "h"), "secs_14d_sum": ("최근 14일 청취", "h"), "secs_30d_sum": ("최근 30일 청취", "h"),
     "secs_7d_mean": ("최근 7일 하루 평균 청취", "h"), "secs_14d_mean": ("최근 14일 하루 평균 청취", "h"),
-    "secs_30d_mean": ("최근 30일 하루 평균 청취", "h"), "secs_trend_14d": ("청취 추세 (최근 14일 − 이전)", "h"),
-    "days_since_last_log": ("마지막 청취 후 공백", "d"),
+    "secs_30d_mean": ("최근 30일 하루 평균 청취", "h"), "secs_trend_14d": ("14일 청취 변화", "h"),
+    "days_since_last_log": ("미청취 일수", "d"),
 }
 
 # ── 같은 의미의 열 (데이터 파일마다 이름이 다름 → 페이지는 core.col(X, *ROLE[역할])로 찾음) ──
@@ -74,19 +74,23 @@ for _c, (_, _f) in LABEL.items():  # 나머지 청취 지표 = 청취량 감소
     if _c not in CAUSE and _c not in ("registered_via", "city", "age", "gender"):
         CAUSE[_c] = "drop"
 
-# ── 원인 → (원인 이름, 대책, 시점, 채널, 비용) ──
+# ── 원인 → (원인 이름, 메시지 내용, 시점, 채널) ──  원인 = 메시지 내용 결정 / 위험도 = 혜택 결정 (OFFER)
 ACTION = {
-    "auto": ("자동갱신 꺼짐", "갱신 안내 + 자동갱신 전환 혜택", "만료 D-7", "앱 푸시", "낮음"),
-    "gap": ("청취 공백", "취향 기반 추천 플레이리스트 + 복귀 알림", "즉시", "앱 푸시", "낮음"),
-    "drop": ("청취량 감소", "추천 플레이리스트 · 신곡 알림", "즉시", "앱 내", "낮음"),
-    "cancel": ("해지 이력", "해지 사유 설문 + 맞춤 요금제", "해지 직후", "이메일", "중간"),
-    "plan": ("요금제 기간", "장기권 재구매 할인", "만료 D-14", "쿠폰", "높음"),
-    "pay": ("결제수단 (수동 결제)", "자동결제 등록 안내", "만료 D-7", "앱 푸시", "낮음"),
-    "price": ("결제 금액", "복귀 할인 1개월", "만료 D-3", "쿠폰", "높음"),
-    "tenure": ("갱신 이력 적음", "단기 회원 온보딩 · 혜택 안내", "만료 D-7", "이메일", "낮음"),
-    "etc": ("기타 (가입 정보)", "일반 리텐션 안내", "만료 D-7", "앱 푸시", "낮음"),
+    "auto": ("자동갱신 꺼짐", "만료일 안내 + 자동갱신 켜기 (재가입 절차 생략)", "만료 D-7", "앱 푸시"),
+    "gap": ("청취 공백", "최근 청취 장르 기반 추천 플레이리스트", "즉시", "앱 푸시"),
+    "drop": ("청취량 감소", "신곡 · 취향 플레이리스트 추천", "즉시", "앱 내 배너"),
+    "cancel": ("해지 이력", "해지 사유 1문항 설문 + 요금제 변경 안내", "해지 직후", "이메일"),
+    "plan": ("단기 요금제", "장기 요금제 전환 안내", "만료 D-14", "이메일"),
+    "pay": ("수동 결제", "자동결제 등록 안내", "만료 D-7", "앱 푸시"),
+    "price": ("결제 금액 부담", "저가 · 할인 요금제 안내", "만료 D-3", "앱 푸시"),
+    "tenure": ("가입 초기", "핵심 기능 안내 (오프라인 재생 · 내 플레이리스트)", "만료 D-7", "이메일"),
+    "etc": ("기타 (가입 정보)", "신규 콘텐츠 소식", "만료 D-7", "앱 푸시"),
 }
-
+# ── 채널 → (아이콘, 색, 1명당 비용 NT$) ──  campaign 슬라이더 기준과 동일
+CHANNEL = {"앱 푸시": ("📱", CYAN, 0), "앱 내 배너": ("🎵", GREEN, 0), "이메일": ("✉️", AMBER, 5),
+           "카카오 알림톡": ("💬", AMBER, 3), "문자(SMS/LMS)": ("📨", GRAY, 4), "쿠폰": ("🎟️", RED, 149)}  # 알림톡 · 문자 = 가정 단가
+# ── 위험도 → 혜택 ──  기대 회복 가치 = 확률 × 회복률 20% × NT$149 × 6개월 (고위험 하한 ≈ NT$57 > 쿠폰 실부담 · 중위험은 메시지만 손익분기)
+OFFER = {"고위험": "다음 결제 1개월 할인 (청취감소군은 7일 무료 감상권)", "중위험": "", "저위험": ""}
 
 def label(c):
     return LABEL.get(c, (c, "n"))[0]
@@ -96,7 +100,7 @@ def fmt(c, v):
     if pd.isna(v):
         return "기록 없음"
     f = LABEL.get(c, (c, "n"))[1]
-    return {"h": f"{v / 3600:.1f}시간", "d": f"{v:,.0f}일", "p": f"{v:.0%}",
+    return {"h": "0시간" if v < 180 else f"{v / 3600:.1f}시간", "d": f"{v:,.0f}일", "p": f"{v:.0%}",
             "b": "켬" if v >= 0.5 else "끔"}.get(f, f"{v:,.0f}" if abs(v) >= 10 else f"{v:.2f}".rstrip("0").rstrip("."))
 
 
@@ -159,6 +163,16 @@ def tier(D, p):
     return np.where(p >= D["high"], "고위험", np.where(p >= D["mid"], "중위험", "저위험"))
 
 
+@st.cache_resource(show_spinner=False)
+def prediction_population(data_name, model):
+    """전체 회원(train + test) 특성 · 이탈 확률 · 위험 등급. train = OOF 확률 (학습 데이터 재예측 시 과대평가 방지)"""
+    data = _load(data_name)
+    features = pd.concat([data["X_tr"], data["X_te"]])
+    probabilities = pd.concat([data["p_oof"], data["p_te"]]).loc[features.index]
+    tiers = pd.Series(tier(data, probabilities.to_numpy()), index=features.index)
+    return features, probabilities, tiers
+
+
 # ── SHAP ──
 @st.cache_resource
 def _background(data_name, n=100):
@@ -208,14 +222,24 @@ def contrib(D, X):
 
 @st.cache_data(show_spinner="위험 회원 원인 계산 중…")
 def reasons(data_name, model, max_n=30000):
-    """중위험 이상 test 회원(확률 순 최대 max_n명)의 원인 TOP3"""
+    """test 회원(확률 순 최대 max_n명)의 원인 TOP3 (자동갱신 쏠림 완화: 행동·가격 신호 우선 반영)"""
     D = _load(data_name)
     p = D["p_te"]
-    ids = p[p >= D["mid"]].sort_values(ascending=False).index[:max_n]
+    ids = p.sort_values(ascending=False).index[:max_n]
     S = contrib(D, D["X_te"].loc[ids])
     top = np.argsort(-S.values, axis=1)[:, :3]
     out = pd.DataFrame({f"r{k + 1}": S.columns[top[:, k]] for k in range(3)}, index=ids)
-    out["cause"] = out["r1"].map(lambda c: CAUSE.get(c, "etc"))
+
+    def _pick_cause(row):
+        c1 = CAUSE.get(row["r1"], "etc")
+        if c1 == "auto":  # 자동갱신 꺼짐이 1순위일 때, 2·3순위에 구체적 행동/가격 원인이 있으면 우선 채택
+            for col_r in ("r2", "r3"):
+                c_next = CAUSE.get(row[col_r], "etc")
+                if c_next not in ("auto", "etc", "pay"):
+                    return c_next
+        return c1
+
+    out["cause"] = out.apply(_pick_cause, axis=1)
     return out
 
 
@@ -235,19 +259,83 @@ MENU = [("이탈 관리", [("01", "이탈 현황 대시보드", ["이탈 현황"
 MENU_OF = {t: (n, m, ps) for _, items in MENU for n, m, ps in items for t in ps}  # 페이지 → 소속 메뉴
 
 
+LINE, SHADOW = "#E2E8F0", "0 1px 2px rgba(16,38,59,.05)"  # 카드 · KPI 공통 테두리 · 그림자 (흰 배경 위 구분)
+
+
 # ── UI 조각 ──  (카드 = 흰 박스, 같은 줄 카드는 같은 높이 / 조작 = 페이지 상단 바 / 등장·막대·도넛 애니메이션)
 CSS = f"""<style>
-.block-container {{padding-top: 3rem; max-width: 1440px;}}
-[class*="st-key-card"], [class*="st-key-bar"] {{background:#fff; border-radius:18px; padding:1.1rem 1.3rem;
-  box-shadow:0 1px 3px rgba(16,38,59,.06); animation:rise .45s ease both; transition:box-shadow .2s, transform .2s}}
+.block-container {{padding-top: 0.6rem; padding-bottom: 1rem; max-width: 1440px;}}
+section.main .block-container > div > [data-testid="stVerticalBlock"] {{gap: 0.9rem !important;}}
+[data-testid="stHeader"] {{height:2.2rem; background:transparent}}
+[class*="st-key-card"], [class*="st-key-bar"] {{background:#fff; border-radius:12px; padding:1rem 1.25rem; gap:.65rem;
+  margin-bottom:0 !important; border:1px solid {LINE}; box-shadow:{SHADOW}; animation:rise .45s ease both; transition:box-shadow .2s, transform .2s}}
 [class*="st-key-card"]:hover {{box-shadow:0 8px 22px rgba(16,38,59,.10); transform:translateY(-2px)}}
-[class*="st-key-bar"] {{border:1.5px solid #CDEFFB; border-top:4px solid {BRAND}; padding:1rem 1.3rem; gap:.6rem}}
-/* 사이드바 폭 고정 (열어 둔 상태가 기본) */
-section[data-testid="stSidebar"][aria-expanded="true"] {{width:272px !important; min-width:272px !important}}
-section[data-testid="stSidebar"] {{border-right:1px solid #DCEAF2}}
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] {{border-radius:6px}}
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"][aria-current="page"] {{background:{SOFT[CYAN]}; box-shadow:inset 3px 0 0 {CYAN}}}
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"][aria-current="page"] span {{color:{INK}; font-weight:700}}
+[class*="st-key-bar"] {{padding:1rem 1.35rem; gap:1rem}}
+.st-key-gen_btn {{margin-left:auto !important}}
+
+/* 하단 모델·데이터 영역 (바닥 고정) */
+/* 사이드바 폭 고정 (열어 둔 상태만 268px, 닫히면 완전히 접힘) */
+section[data-testid="stSidebar"][aria-expanded="true"],
+section[data-testid="stSidebar"][data-collapsed="false"] {{
+  width:268px !important; min-width:268px !important; max-width:268px !important;
+}}
+section[data-testid="stSidebar"] {{border-right:none}}
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+  padding-bottom:185px !important;  /* 하단 고정 박스(.st-key-srcbox)가 메뉴와 겹치지 않게 여백 확보 */
+}}
+
+/* 메뉴 링크 기본 & 활성 상태 (다크 캡슐 + 좌측 청록 포인트 바) */
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] {{
+  border-radius:10px; padding:6px 10px; min-height:36px; transition:background .15s ease;
+}}
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] span {{color:#C9D6E3}}
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:hover {{background:rgba(255,255,255,.06)}}
+
+/* 하단 모델·데이터 영역 (사이드바가 열려 있을 때만 바닥에 고정) */
+section[data-testid="stSidebar"][aria-expanded="true"] .st-key-srcbox,
+section[data-testid="stSidebar"][data-collapsed="false"] .st-key-srcbox {{
+  position: fixed !important;
+  bottom: 16px !important;
+  left: 16px !important;
+  width: 236px !important;
+  z-index: 999 !important;
+  background: #132234 !important;
+  border: 1px solid rgba(255,255,255,.12) !important;
+  border-radius: 10px !important;
+  padding: .7rem .75rem !important;
+  gap: 0 !important;
+}}
+
+/* 1) 위 모델 박스와 아래 '데이터 소스' 사이의 간격 (selectbox 바깥 여백으로 직접 밀어냄) */
+.st-key-srcbox [data-testid="stSelectbox"] {{
+  margin-top: 24px !important;  /* 숫자를 키우면 위 모델 박스와 더 멀어짐 */
+}}
+
+/* 2) '데이터 소스' 라벨 글씨 크기 및 여백 줄이기 */
+.st-key-srcbox [data-testid="stWidgetLabel"] p {{
+  font-size: 0.72rem !important;
+  color: #94A3B8 !important;
+  font-weight: 600 !important;
+}}
+.st-key-srcbox [data-testid="stWidgetLabel"] {{
+  margin-bottom: 4px !important;
+  min-height: 18px !important;
+}}
+
+/* 3) 'train_set.csv' 드롭다운 박스 높이 및 글씨 크기 줄이기 */
+.st-key-srcbox [data-baseweb="select"] > div {{
+  background-color: rgba(255,255,255,.05) !important;
+  border: 1px solid rgba(255,255,255,.12) !important;
+  border-radius: 8px !important;
+  min-height: 30px !important;
+  height: 30px !important;
+  font-size: 0.74rem !important;
+}}
+.st-key-srcbox [data-baseweb="select"] > div > div {{
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  font-size: 0.74rem !important;
+}}
 /* 같은 줄 카드 높이 맞춤: 열 → 세로 flex, 마지막 카드가 남은 높이를 채움 */
 [data-testid="stColumn"]:has([class*="st-key-card"]) {{display:flex; flex-direction:column}}
 [data-testid="stColumn"]:has([class*="st-key-card"]) > [data-testid="stVerticalBlock"] {{flex:1 0 auto}}
@@ -255,8 +343,44 @@ section[data-testid="stSidebar"] {{border-right:1px solid #DCEAF2}}
 [class*="st-key-card"] {{flex:1 0 auto !important}}
 /* 카드 마지막 마크다운의 음수 여백(-1rem) 제거 → 아래 여백이 위와 같게 */
 [class*="st-key-card"] > [data-testid="stElementContainer"]:last-child [data-testid="stMarkdownContainer"] {{margin-bottom:0}}
-/* 조작 바: 라벨 한 줄 · 입력칸·버튼·토글 높이 40px · 모서리 통일 → 아래 기준선 정렬 */
-[class*="st-key-bar"] [data-testid="stWidgetLabel"] p {{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}}
+/* 조작 바: 라벨 한 줄 · ? 아이콘 밀착 · 모든 제목 세로 기준선 동일 */
+[class*="st-key-bar"] [data-testid="stWidgetLabel"] {{
+  display: inline-flex !important;
+  flex-direction: row !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  max-height: 22px !important;
+  margin: 0 0 6px 0 !important;
+  padding: 0 !important;
+  gap: 4px !important;
+}}
+[class*="st-key-bar"] [data-testid="stWidgetLabel"] [data-testid="stMarkdownContainer"] {{
+  width: fit-content !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 22px !important;
+}}
+[class*="st-key-bar"] [data-testid="stWidgetLabel"] p {{
+  white-space: nowrap !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 22px !important;
+}}
+[class*="st-key-bar"] [data-testid="stWidgetLabel"] [data-testid="stTooltipHoverTarget"],
+[class*="st-key-bar"] [data-testid="stWidgetLabel"] [data-testid="stTooltipIcon"] {{
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: none !important;
+}}
 [class*="st-key-bar"] button {{min-height:40px; white-space:nowrap; border-radius:.5rem}}
 [class*="st-key-bar"] [data-testid="stButtonGroup"] div:has(> button) {{flex-wrap:nowrap}}
 [class*="st-key-bar"] [data-testid="stButtonGroup"] button {{border-radius:0}}
@@ -266,17 +390,22 @@ section[data-testid="stSidebar"] {{border-right:1px solid #DCEAF2}}
 @keyframes grow {{from {{width:0}}}}
 @property --p {{syntax:'<number>'; inherits:false; initial-value:0}}
 @keyframes ring {{from {{--p:0}}}}
-.crumb {{color:{GRAY}; font-size:.85rem; margin-bottom:.2rem}}
+.crumb {{color:{GRAY}; font-size:.85rem; margin-bottom:0}}
 /* 메뉴 하위 탭 · 사이드바 활성 메뉴 */
-.st-key-subnav {{gap:.3rem; border-bottom:1px solid #DCEAF2; margin:.2rem 0 .7rem}}
+.st-key-subnav {{gap:.3rem; border-bottom:1px solid #DCEAF2; margin:0 0 .3rem}}
 [class*="st-key-subnav_"] a {{border-radius:6px 6px 0 0; padding:.2rem .7rem}}
 [class*="st-key-subnav_on"] a {{box-shadow:inset 0 -3px 0 {CYAN}; background:{SOFT[CYAN]}}}
 [class*="st-key-subnav_on"] a span {{color:{INK}; font-weight:700}}
-.st-key-nav_on a {{background:{SOFT[CYAN]}; box-shadow:inset 3px 0 0 {CYAN}}}
-.st-key-nav_on a span {{color:{INK}; font-weight:700}}
-.h1 {{font-size:1.9rem; font-weight:800; color:{NAVY}; line-height:1.3}}
-.sub {{color:#4A5A6A; margin:.2rem 0 .9rem}}
-.kpi {{background:#fff; border-radius:18px; padding:1rem 1.3rem; box-shadow:0 1px 3px rgba(16,38,59,.06); min-height:128px;
+.st-key-nav_on a {{
+  background:rgba(255,255,255,.09) !important;
+  border-left:3.5px solid {CYAN} !important;
+  border-radius:10px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+}}
+.st-key-nav_on a span, .st-key-nav_on a p {{color:#fff !important; font-weight:700 !important}}
+.h1 {{font-size:1.6rem; font-weight:800; color:{NAVY}; line-height:1.25}}
+.sub {{color:#4A5A6A; font-size:.9rem; margin:0 0 .6rem}}
+.kpi {{background:#fff; border-radius:12px; padding:1rem 1.3rem; border:1px solid {LINE}; box-shadow:{SHADOW}; min-height:128px;
   animation:rise .45s ease both; transition:box-shadow .2s, transform .2s}}
 .kpi:hover {{box-shadow:0 8px 22px rgba(16,38,59,.10); transform:translateY(-2px)}}
 .kpi .l {{color:#4A5A6A; font-size:.88rem}} .kpi .v {{font-size:2rem; font-weight:800; margin:.15rem 0}} .kpi .s {{color:{GRAY}; font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}}
@@ -294,6 +423,11 @@ section[data-testid="stSidebar"] {{border-right:1px solid #DCEAF2}}
 .alert b.t {{display:block; margin-bottom:.1rem}}
 .note {{background:{SOFT[CYAN]}; border-color:{BORDER[CYAN]}; border-left-color:{CYAN}}}
 .warn {{background:{SOFT[AMBER]}; border-color:{BORDER[AMBER]}; border-left-color:{AMBER}}}
+.lgd {{list-style:none; margin:.8rem 0 0; padding:.6rem 0 0; border-top:1px solid #EEF2F5; font-size:.78rem; color:{GRAY}}}
+.lgd li {{display:flex; align-items:center; gap:.45rem; margin:.15rem 0}} .lgd i {{width:14px; height:8px; border-radius:2px; flex:none}}
+.lgd li b {{color:{NAVY}; font-weight:600; min-width:4.5rem}}
+.tbl {{width:100%; border-collapse:collapse; font-size:.88rem}} .tbl th {{color:{GRAY}; font-weight:500; text-align:left; padding:.35rem .4rem; border:none; border-bottom:1px solid #E3ECF2}}
+.tbl td {{padding:.5rem .4rem; border:none; border-bottom:1px solid #EEF2F5; vertical-align:top}}
 .pill {{display:inline-block; min-width:64px; text-align:center; padding:.2rem .5rem; border-radius:999px; font-weight:700; font-size:.82rem}}
 .donut {{width:150px; height:150px; flex:none; border-radius:50%; display:flex; align-items:center; justify-content:center;
   background:conic-gradient(var(--c) calc(var(--p) * 1%), #E6EEF3 0); animation:ring 1s ease-out both}}
@@ -301,9 +435,29 @@ section[data-testid="stSidebar"] {{border-right:1px solid #DCEAF2}}
   font-size:2rem; font-weight:800; color:{NAVY}}}
 .brand {{display:flex; align-items:center; gap:.6rem}} .brand .ic {{width:38px; height:38px; border-radius:8px; color:#fff; font-size:1.3rem;
  display:flex; align-items:center; justify-content:center; background:{BRAND}; color:{NAVY}}}
-.nav-h {{color:{GRAY}; font-size:.7rem; font-weight:700; margin:1.1rem 0 .2rem .3rem; letter-spacing:.08em}}
-.brand .t {{font-weight:800; font-size:1rem; line-height:1.2; color:{NAVY}}}
-.brand .t small {{display:block; color:{GRAY}; font-weight:600; font-size:.7rem; letter-spacing:.08em}}
+.nav-h {{color:#7F93A8; font-size:.7rem; font-weight:700; margin:.85rem 0 .25rem .3rem; padding-top:.75rem; border-top:1px solid rgba(255,255,255,.08); letter-spacing:.08em}}
+.brand .t {{font-weight:700; font-size:18px; line-height:1.2; color:#FFFFFF}}
+.brand .t small {{display:block; color:#94A3B8; font-weight:400; font-size:10.5px; white-space:nowrap}}
+.cap {{color:{GRAY}; font-size:.82rem; margin:-.35rem 0 .7rem}}
+.sep {{border:none; border-top:1px solid #EEF2F5; margin:.1rem 0}}
+.msgbox {{background:#F0FAFC; border-left:4px solid {BRAND}; border-radius:8px; padding:.75rem 1rem; margin-bottom:.9rem}}
+.msgbox .l {{color:{INK}; font-size:.8rem; margin-bottom:.3rem}} .msgbox .t {{font-weight:800; color:{NAVY}; font-size:1.05rem}}
+.msgbox .b {{color:#334155; font-size:.9rem; margin-top:.2rem}}
+.sumbox {{display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-bottom:.9rem}}
+.sumbox > div {{background:#F8FAFC; border:1px solid {LINE}; border-radius:10px; padding:.5rem .9rem}}
+.sumbox .l {{color:{GRAY}; font-size:.82rem}} .sumbox .v {{font-size:1.4rem; font-weight:800; color:{NAVY}}}
+.sumbox .v small {{font-size:.8rem; font-weight:600; color:#16AFC4; margin-left:.3rem}}
+.dist {{display:grid; grid-template-columns:minmax(7rem,1.2fr) 5rem 2fr 3.2rem; align-items:center; gap:.9rem; padding:.42rem .5rem; border-radius:6px; font-size:.9rem}}
+.dist.top {{background:#F0FAFC; font-weight:700}} .dist .n {{text-align:right}} .dist .r {{text-align:right; color:{GRAY}}}
+.guide {{display:grid; grid-template-columns:1fr 1fr}} .guide > div {{padding:0 1rem}} .guide > div + div {{border-left:1px solid {LINE}}}
+.guide .it {{margin:.5rem 0}} .guide .it span {{display:block; color:#64748B; font-size:12px; font-weight:400}}
+.guide .it b {{color:#101820; font-size:14px; font-weight:700}}
+.htbl {{width:100%; border-collapse:collapse; font-size:.85rem}} .htbl th {{background:#F8FAFC; color:{GRAY}; font-weight:600; text-align:left; padding:.5rem; border:none}}
+.htbl td {{padding:.5rem; border:none; border-bottom:1px solid #EEF2F5}}
+.flbl {{font-size:.85rem; font-weight:600; color:#475569; white-space:nowrap}}
+[class*="st-key-bar"] [data-testid="stMarkdownContainer"] {{margin-bottom:0}}
+.chips {{display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; font-size:.85rem; color:{GRAY}}}
+.chip {{border:1px solid {LINE}; background:#F7F9FC; border-radius:6px; padding:.15rem .55rem; color:{NAVY}}}
 </style>"""
 
 
@@ -337,22 +491,26 @@ def header(crumb, title, sub="", tag="", nxt=""):
     st.markdown(f'<div class="h1">{title}</div><div class="sub">{sub}{n}</div>', unsafe_allow_html=True)
 
 
+def head(text, sub=""):
+    """카드 제목 + 아래 설명 한 줄"""
+    st.markdown(f'<div class="ttl" style="margin-bottom:.4rem">{text}</div>' + (f'<div class="cap">{sub}</div>' if sub else ""),
+                unsafe_allow_html=True)
+
+
 def card(key):
     """흰 카드. 같은 줄(columns) 카드는 CSS로 가장 긴 카드 높이에 맞춰 늘어남"""
     return st.container(key=f"card_{key}", border=False)
 
 
-def controls(key, text="⚙️ 조건 설정"):
-    """페이지 상단 조작 바"""
+def controls(key, text="⚙️ 조건 설정", sub=""):
+    """페이지 상단 조작 바 (제목 + 설명 한 줄)"""
     c = st.container(key=f"bar_{key}", border=False)
-    c.markdown(f'<div class="bar-t">{text}</div>', unsafe_allow_html=True)
+    c.markdown(f'<div class="bar-t" style="margin-bottom:.15rem">{text}</div>' + (f'<div style="color:{GRAY};font-size:.82rem;margin-bottom:.55rem">{sub}</div>' if sub else ""),
+               unsafe_allow_html=True)
     return c
 
-
 def gap():
-    st.markdown("<div style='height:.4rem'></div>", unsafe_allow_html=True)
-
-
+    pass
 def title(text, small=""):
     st.markdown(f'<div class="ttl">{text}<small>{small}</small></div>', unsafe_allow_html=True)
 
@@ -365,6 +523,24 @@ def kpi(label_, value, sub="", color=NAVY):
 def badge(text, color):
     bg = {RED: "#FDE3E8", AMBER: "#FFF1D6", GREEN: "#DDF5EA", CYAN: "#E3F5FC"}.get(color, "#EEF2F5")
     return f'<span class="badge" style="background:{bg};color:{ink(color)}">{text}</span>'
+
+
+def chan(name):
+    """채널 배지 (아이콘 + 이름)"""
+    ic, c, _ = CHANNEL.get(name, ("", GRAY, 0))
+    return badge(f"{ic} {name}", c)
+
+
+def cost(name):
+    v = CHANNEL.get(name, ("", "", 0))[2]
+    return "≈ 0" if v == 0 else f"NT${v}"
+
+
+def legend(*items):
+    """범례 (개조식): (색 또는 None, 이름, 정의)"""
+    sw = lambda c: f'<i style="background:{c}"></i>' if c else ""
+    li = "".join(f"<li>{sw(c)}<b>{k}</b>{v}</li>" for c, k, v in items)
+    return f'<ul class="lgd">{li}</ul>'
 
 
 def tier_color(t):
