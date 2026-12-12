@@ -53,7 +53,6 @@ pg.run()
 # ── 사이드바 하단: 모델 정보 ──
 with st.sidebar:
     st.divider()
-    r = D["report"]["test"]
-    st.caption(f"모델 {D['name']} · {D['data']} · 회원 {len(D['X_tr']) + len(D['X_te']):,}명  \n"
-               f"test PR-AUC {r['pr_auc']:.3f} · Recall {r['recall']:.2f} · 임계값 {D['mid']:.3f}  \n"
-               "※ 회원 수·이탈률·성능은 실측 / 캠페인 비용·회복률·메시지는 가정값")
+    _, probabilities, tiers = core.prediction_population(D["data"], D["name"])
+    st.caption(f"모델 {D['name']} · {D['data']} · 전체 회원 {len(probabilities):,}명  \n"
+               f"고·중위험 예측 대상 {tiers.ne('저위험').sum():,}명")

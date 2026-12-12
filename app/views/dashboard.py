@@ -1,218 +1,171 @@
-"""이탈 위험 현황 대시보드: 전체 이탈률 · 위험 등급 분포 · 등급별 이탈률 · 예측 신호 · 리텐션 발송 현황
-위험 등급과 예측 신호는 전체 회원 기준이며, 이탈률은 관측된 이탈 여부로 집계한다.
-"""
-from html import escape
+"""전체 회원의 위험 등급과 예측 확률 기반 점검 범위 요약."""
 
-import pandas as pd
 import streamlit as st
-from app import ai_message as AI
-from app import core
-from common.evaluate import threshold_at_recall
 
-SIGNAL_GROUPS = {
-    "auto": "자동갱신 꺼짐·해지",
-    "gap": "청취 공백",
-    "drop": "청취량·청취 패턴",
-    "tenure": "거래 횟수·가입 기간",
-    "cancel": "해지 이력",
-    "price": "결제 금액·할인",
-    "etc": "기타·요금제 기간",
-}
-SIGNAL_LABELS = {
-    "last_ok_renew": SIGNAL_GROUPS["auto"],
-    "days_since_last_log": "마지막 청취 후 경과일",
-    "last_listen_gap": "마지막 청취 후 경과일",
-    "cancel_ratio": "해지 거래 비율",
-    "secs_7d_sum": "최근 7일 청취 시간",
-    "secs_14d_sum": "최근 14일 청취 시간",
-    "tx_cnt": "거래 횟수",
-}
-SIGNAL_CSS = f"""
+from app import core, gain_chart
+
+TIERS = gain_chart.TIERS
+FILLS = {**gain_chart.FILLS, "연락 대상 합계": "#2d68a4"}
+INKS = {**gain_chart.INKS, "연락 대상 합계": "#225d98"}
+ACTIONS = {"고위험": "할인 쿠폰 검토", "중위험": "푸시 · 메일 검토", "저위험": "정기 모니터링"}
+CSS = """
 <style>
-.signals {{
-    --signal-text:{core.NAVY}; --signal-muted:{core.GRAY};
-    --signal-cyan:{core.CYAN}; --signal-blue:{core.INK};
-    --signal-emphasis:{core.INK};
-}}
-""" """
-.signals {color:var(--signal-text); font-size:.95rem; font-variant-numeric:tabular-nums}
-.signals h2 {color:inherit; margin:0 0 .35rem; padding:0; font-size:1.45rem; line-height:1.3}
-.signals p, .signals small {color:var(--signal-muted)}
-.signals p {margin:0; font-size:.85rem}
-.signals .signal-subtitle {margin-bottom:1.15rem}
-.signals .signal-note {margin-top:.9rem}
-.signals table {width:100%; border-collapse:collapse; table-layout:fixed; line-height:1.35}
-.signals th, .signals td {padding:.65rem .15rem; border-bottom:1px solid #DCEAF2}
-.signals th[scope=row] {text-align:left; width:38%}
-.signals tbody th {font-weight:500}
-.signals .rank {text-align:right; vertical-align:middle}
-.signals .rank:nth-child(2) {--signal-fill:var(--signal-cyan)}
-.signals .rank:nth-child(3) {--signal-fill:var(--signal-blue)}
-.signals thead .rank, .signals .rank-best {color:var(--signal-emphasis)}
-.signals .signal-track {height:6px; background:#E6EEF3; border-radius:8px; margin-top:.3rem}
-.signals .signal-fill {display:block; height:100%; background:var(--signal-fill,var(--signal-cyan)); border-radius:inherit}
-.signals .signal-list {margin:0; padding:0; list-style:none}
-.signals .signal-list li {display:grid; grid-template-columns:1.25rem minmax(0,1fr); gap:.45rem; margin:0 0 .75rem}
-.signals .signal-line {display:flex; justify-content:space-between; align-items:baseline; gap:.4rem}
-.signals .signal-line small {white-space:nowrap; font-size:.88rem}
+.stMain:has(.st-key-churn_overview) {background:#f4f7f9}
+.block-container:has(.st-key-churn_overview) {max-width:1500px; padding-top:3.4rem}
+.stApp:has(.st-key-churn_overview) .st-key-nav_on a {
+    border-left:3px solid #225d98; border-radius:0 6px 6px 0; background:#e6f0f8
+}
+.st-key-churn_overview {--overview-ink:#192330; --overview-muted:#526172; --overview-blue:#225d98}
+.overview-crumb, .overview-subtitle, .overview-panel p {color:var(--overview-muted)}
+.overview-crumb {font-size:.88rem}
+.overview-header h1 {font-size:clamp(1.9rem,3vw,2.65rem); line-height:1.18; padding:0; margin:.95rem 0 .55rem}
+.overview-header h1, .overview-panel h2 {color:var(--overview-ink)}
+.overview-subtitle {margin:0; line-height:1.6}
+.overview-next {color:var(--overview-blue); font-weight:600}
+.overview-hero {display:flex; justify-content:space-between; align-items:center; gap:1rem;
+    padding:1.35rem 1.5rem; background:#e8f3fb; border:1px solid #b7dbee; border-radius:13px}
+.overview-hero h2 {color:#102c48; font-size:clamp(1.03rem,1.75vw,1.55rem); line-height:1.45; margin:0 0 .35rem; padding:0}
+.overview-hero p {color:#425367; font-size:.86rem; margin:0}
+.overview-hero strong {color:#1d66a9}
+.overview-lift {flex:none; text-align:right}
+.overview-lift strong {display:block; font-size:clamp(1.7rem,3vw,2.5rem); line-height:1.2}
+.overview-lift small {display:block; margin-top:.35rem; color:var(--overview-muted)}
+.overview-metrics {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.85rem}
+.overview-metric {background:#fff; border:1px solid #e5ebf0; border-radius:13px; padding:1.15rem;
+    display:flex; flex-direction:column; min-width:0}
+.overview-metric h2 {display:flex; align-items:center; gap:.4rem; color:#394858;
+    font-size:.95rem; font-weight:600; margin:0; padding:0}
+.overview-dot {display:inline-block; background:var(--dot); width:.58rem; height:.58rem; border-radius:.2rem; flex:none}
+.overview-metric strong {font-size:clamp(1.45rem,2.7vw,2.6rem); line-height:1.15; margin:.85rem 0 .65rem; color:var(--metric)}
+.overview-metric p {margin:0; font-size:.8rem; color:var(--overview-muted); line-height:1.55}
+.st-key-overview_actions button {border-radius:8px; padding:.5rem 1.15rem; min-height:44px}
+.st-key-overview_list button {background:#2d68a4; border-color:#2d68a4; color:#fff}
+.st-key-overview_list button:hover {background:#225d98; border-color:#225d98; color:#fff}
+.st-key-card_overview_split, .st-key-card_overview_gain {padding:1.25rem 1.35rem; border:1px solid #e5ebf0;
+    border-radius:13px; box-shadow:none}
+.st-key-card_overview_split:hover, .st-key-card_overview_gain:hover {transform:none; box-shadow:none}
+.overview-panel h2 {font-size:1.22rem; margin:0 0 .35rem; padding:0}
+.overview-panel p {font-size:.86rem; margin:0}
+.overview-split {display:flex; overflow:hidden; border-radius:6px; height:1.65rem; margin:1rem 0 .7rem}
+.overview-split span {box-sizing:border-box; background:var(--dot)}
+.overview-legend {display:flex; flex-wrap:wrap; column-gap:.9rem; row-gap:.35rem; color:#394858; font-size:.83rem}
+.overview-legend span {display:inline-flex; align-items:center; gap:.3rem}
+.overview-table {border-collapse:collapse; width:100%; margin-top:1.3rem; color:var(--overview-ink); font-size:.82rem}
+.overview-table th,.overview-table td {padding:.55rem .25rem; text-align:left; border-bottom:1px solid #e5ebf0; vertical-align:top}
+.overview-table thead th {border-bottom-color:#344759; color:var(--overview-muted)}
+.overview-table tbody th {font-weight:600}
+.overview-panel .overview-table-note {margin-top:.7rem; font-size:.77rem}
+.st-key-card_overview_gain {position:relative}
+.st-key-card_overview_gain .st-key-overview_gain_help {
+    position:absolute; top:.75rem; right:1rem; width:max-content; z-index:2
+}
+.overview-gain-heading h2 {padding-right:6rem}
+@media(max-width:1050px) {.overview-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px) {
+    .overview-hero {flex-direction:column; align-items:flex-start; padding:1rem}
+    .overview-lift {text-align:left}
+    .overview-metric {padding:.8rem}
+    .overview-table {font-size:.75rem}
+}
 </style>
 """
 
 
-@st.cache_data(show_spinner="예측 신호 집계 중…")
-def dashboard_summary(data_name, model):
-    data = core._load(data_name)
-    features = pd.concat([data["X_tr"], data["X_te"]])
-    observed = pd.concat([data["y_tr"], data["y_te"]])
-    cutoff = threshold_at_recall(data["y_tr"], data["p_oof"], 0.90)
-    probabilities = core.predict_rows(data, features)
-    tiers = pd.Series(core.tier(data, probabilities), index=features.index)
-    retained_risk_count = int(((probabilities >= cutoff) & observed.eq(0)).sum())
-    risk = features.loc[tiers.isin(["고위험", "중위험"])]
-    counts = pd.DataFrame(0, index=list(SIGNAL_GROUPS), columns=[1, 2])
-    if not risk.empty:
-        signals = core.contrib(data, risk)
-        ranked = (-signals.to_numpy()).argsort(axis=1)[:, :2]
-        for rank, indices in enumerate(ranked.T, 1):
-            groups = pd.Series(signals.columns.to_numpy()[indices]).map(core.CAUSE)
-            groups = groups.replace({"pay": "price", "plan": "etc"}).fillna("etc")
-            counts[rank] = groups.value_counts().reindex(counts.index, fill_value=0)
-
-    churned = features.loc[observed.eq(1)]
-    top = pd.Series(dtype=float)
-    if not churned.empty:
-        top = core.contrib(data, churned).clip(lower=0).mean().loc[lambda s: s.gt(0)].nlargest(8)
-    return cutoff, retained_risk_count, tiers, counts, len(churned), top
+def metric_html(label, number, share, detail):
+    return (f'<article class="overview-metric" style="--metric:{INKS[label]}">'
+            f'<h2><i class="overview-dot" style="--dot:{FILLS[label]}" aria-hidden="true"></i>{label}</h2>'
+            f'<strong>{number:,}명</strong><p>{share}<br>{detail}</p></article>')
 
 
-def signal_bar(fraction):
-    return (f'<div class="signal-track" aria-hidden="true">'
-            f'<span class="signal-fill" style="width:{fraction:.2%}"></span></div>')
+data = core.get()
+pages = st.session_state["pages"]
+if st.query_params.get("msno"):
+    st.switch_page(pages["회원 상세 진단"])
 
+_, probabilities, tiers = core.prediction_population(data["data"], data["name"])
+scored, results = gain_chart.tier_summary(probabilities, tiers)
+members = results["members"]
+total_members = len(scored)
+shares = members / total_members
+contact_count = int(members.iloc[:2].sum())
+gain, points = gain_chart.capture_curve(scored, results)
+total_expected = float(probabilities.sum())
+expected_in_scope = float(points.iloc[-1]["expected"])
+reach = contact_count / total_members
+capture_rate = expected_in_scope / total_expected if total_expected else 0
+lift = capture_rate / reach if reach else 0
 
-def risk_signal_table(counts):
-    totals = counts.sum()
-    visible_counts = counts.drop(index="etc")
-    peaks = visible_counts.max()
-    rows = []
-    for group, row in visible_counts.iterrows():
-        cells = []
-        for rank, count in row.items():
-            share = count / totals[rank] if totals[rank] else 0
-            value = f'{share:.2%}'
-            if count and count == peaks[rank]:
-                value = f'<strong class="rank-best">{value}</strong>'
-            cells.append(f'<td class="rank">{value} <small>({count:,}명)</small>{signal_bar(share)}</td>')
-        rows.append(f'<tr><th scope="row">{SIGNAL_GROUPS[group]}</th>{"".join(cells)}</tr>')
-    return (f'<table aria-label="위험 신호 순위별 비중과 인원"><colgroup><col style="width:38%"><col><col></colgroup>'
-            f'<thead><tr><th scope="col" style="text-align:left">위험 신호</th>'
-            '<th scope="col" class="rank">1순위</th><th scope="col" class="rank">2순위</th></tr></thead>'
-            f'<tbody>{"".join(rows)}</tbody></table>')
+st.html(CSS)
+with st.container(key="churn_overview"):
+    st.html(
+        '<header class="overview-header"><div class="overview-crumb">01 이탈 현황 대시보드 / 이탈 현황</div>'
+        '<h1>이탈 현황 요약</h1>'
+        f'<p class="overview-subtitle">전체 회원 {total_members:,}명 · 기존 모델 기준 3등급 · '
+        '<span class="overview-next">다음 단계 · 이탈 위험 회원 관리</span></p></header>'
+    )
+    if total_expected and contact_count:
+        with st.container(gap="xsmall"):
+            with st.container(horizontal=True, horizontal_alignment="right"):
+                with st.popover("지표 설명", key="overview_metric_help"):
+                    st.markdown(
+                        f"1. **점검 대상** · 전체 {total_members:,}명 중 고·중위험으로 예측된 "
+                        f"{contact_count:,}명(**{reach:.1%}**)입니다.\n"
+                        f"2. **예상 이탈 인원** · 대상 회원의 이탈 예측 확률을 더하면 약 {expected_in_scope:,.0f}명입니다.\n"
+                        f"3. **예상 이탈 비중** · 대상의 확률 합계 ÷ 전체 회원의 확률 합계 = **{capture_rate:.1%}**입니다."
+                    )
+            st.html(
+                '<section class="overview-hero"><div>'
+                f'<h2>고·중위험 <strong>{contact_count:,}명</strong>에 전체 예상 이탈의 '
+                f'<strong>{capture_rate:.1%}</strong>가 집중돼 있어요</h2>'
+                f'<p>전체 회원의 {reach:.1%} · 점검 대상의 예상 이탈 인원 약 {expected_in_scope:,.0f}명</p></div>'
+                f'<div class="overview-lift"><strong>{lift:.1f}배</strong><small>무작위 선택 대비 예상 이탈 비중</small>'
+                '</div></section>'
+            )
+    cards = "".join(metric_html(tier, members[tier], f"전체 회원의 {shares[tier]:.1%}", ACTIONS[tier]) for tier in TIERS)
+    cards += metric_html("연락 대상 합계", contact_count, f"전체 회원의 {contact_count / total_members:.1%}", "고위험 + 중위험")
+    st.html(f'<div class="overview-metrics">{cards}</div>')
+    with st.container(horizontal=True, key="overview_actions"):
+        if st.button("위험 회원 목록", type="primary", key="overview_list"):
+            st.switch_page(pages["위험 회원 목록"])
+        if st.button("리텐션 액션", key="overview_action"):
+            st.switch_page(pages["리텐션 액션"])
 
-
-D = core.get()
-PAGES = st.session_state["pages"]
-if st.query_params.get("msno"):  # 예전 진단 링크 (/?msno=…) → 상세 진단
-    st.switch_page(PAGES["회원 상세 진단"])
-
-yA = pd.concat([D["y_tr"], D["y_te"]])
-cutoff, retained_risk_count, T, counts, churn_count, top = dashboard_summary(D["data"], D["name"])
-cnt = T.value_counts()
-n, nh, nm = len(T), cnt.get("고위험", 0), cnt.get("중위험", 0)
-base_rate = yA.mean()
-risk_count = nh + nm
-churned_by_tier = yA.eq(1).groupby(T).sum()
-
-core.header("이탈 현황", "이탈 위험 현황",
-            f"전체 회원 {n:,}명 기준 이탈률과 위험 등급 분포 · 주요 예측 신호 · 리텐션 발송 현황",
-            "📊 첫 화면", nxt="이탈 위험 회원 관리")
-
-k = st.columns(4)
-with k[0]:
-    core.kpi("전체 이탈률", f"{base_rate:.1%}", f"전체 회원 {n:,}명<br>이탈 회원 {int(yA.sum()):,}명")
-with k[1]:
-    core.kpi("고위험 회원", f"{nh:,}명",
-             f"전체 회원의 {nh / n:.1%}<br>이탈 예측 확률 {D['high']:.2%} 이상", core.RED)
-with k[2]:
-    core.kpi("중위험 회원", f"{nm:,}명",
-             f"전체 회원의 {nm / n:.1%}<br>이탈 예측 확률 {D['mid']:.2%} 이상~{D['high']:.2%} 미만", core.AMBER)
-with k[3]:
-    core.kpi("이탈 위험 회원", f"{retained_risk_count:,}명",
-             f"이탈 예측 확률 {cutoff:.2%} 이상 · 이탈자 제외<br>"
-             f"학습 교차검증 재현율 90% · 전체 회원의 {retained_risk_count / n:.1%}", core.CYAN)
-
-hit = yA[T == "고위험"].mean()
-hit_text = f"{hit:.0%}" if nh else "해당 없음"
-st.markdown(core.alert("danger", f"고위험 회원 {nh:,}명 · 우선 대응 대상",
-                       f"전체 회원의 {nh / n:.1%} · 이 중 이탈 비율 <b>{hit_text}</b> · "
-                       "위험 회원 목록에서 대응 대상과 예측 신호 확인"), unsafe_allow_html=True)
-b = st.columns([1, 1, 3])
-if b[0].button("위험 회원 목록", icon=":material/group:", type="primary", width="stretch"):
-    st.switch_page(PAGES["위험 회원 목록"])
-if b[1].button("리텐션 액션", icon=":material/lightbulb:", width="stretch"):
-    st.switch_page(PAGES["리텐션 액션"])
-core.gap()
-
-TIERS = ["고위험", "중위험", "저위험"]
-c1, c2 = st.columns(2)
-with c1, core.card("tier"):
-    groups = [("고위험 · 이탈 회원", churned_by_tier.get("고위험", 0), core.RED),
-              ("중위험 · 이탈 회원", churned_by_tier.get("중위험", 0), core.AMBER),
-              ("이탈 위험 회원", retained_risk_count, core.CYAN)]
-    distribution_total = sum(count for _, count, _ in groups)
-    core.title("위험 등급별 회원 분포", f"표시된 세 그룹 {distribution_total:,}명 기준 · 이탈 위험 회원은 교차검증 재현율 90% 기준")
-    if distribution_total:
-        # 누적 비중을 반올림한 뒤 차이를 구해 표시 비율의 합을 100.0%로 맞춘다.
-        cumulative = pd.Series([count for _, count, _ in groups]).cumsum()
-        endpoints = (cumulative * 1000 / distribution_total).round().astype(int)
-        shares = endpoints.diff().fillna(endpoints).div(1000)
-        st.markdown("".join(core.bar(f"<b>{label}</b>", f"{count:,}명 ({share:.1%})", share, color)
-                            for (label, count, color), share in zip(groups, shares)), unsafe_allow_html=True)
-    else:
-        st.caption("표시된 세 그룹에 해당하는 회원이 없습니다.")
-with c2, core.card("rate"):
-    core.title("위험 등급별 이탈률", f"전체 회원 {n:,}명 기준 · 세로선 = 전체 평균 {base_rate:.1%}")
-    rate = yA.groupby(T).mean()
-    st.markdown("".join(core.bar(f"<b>{t}</b>", f"{rate[t]:.1%}" if t in rate else "해당 없음",
-                                 rate.get(t, 0), core.tier_color(t), base_rate)
-                        for t in TIERS), unsafe_allow_html=True)
-core.gap()
-
-st.html(SIGNAL_CSS)
-c3, c4 = st.columns(2)
-with c3, core.card("cause"):
-    table = risk_signal_table(counts) if risk_count else '<p>고·중위험으로 분류된 회원이 없습니다.</p>'
-    note = ('<p class="signal-note">회원별 SHAP 상위 2개 변수 집계 · 각 순위 인원 대비 비중을 소수점 둘째 자리까지 표시</p>'
-            if risk_count else "")
-    st.html(f'<section class="signals" aria-labelledby="risk-signals"><h2 id="risk-signals">위험 회원에게 자주 나타난 신호</h2>'
-            f'<p class="signal-subtitle">전체 회원 {len(yA):,}명 분류 결과 · 고·중위험 {risk_count:,}명</p>'
-            f'{table}{note}</section>')
-with c4, core.card("imp"):
-    rows = []
-    for rank, (feature, value) in enumerate(top.items(), 1):
-        label = escape(SIGNAL_LABELS.get(feature, core.label(feature)))
-        rows.append(f'<li><span aria-hidden="true">{rank}</span><div><div class="signal-line">'
-                    f'<strong>{label}</strong><small>{value * 100:.2f}%p</small></div>'
-                    f'{signal_bar(value / top.iloc[0])}</div></li>')
-    chart = (f'<ol class="signal-list" role="list">{"".join(rows)}</ol>' if rows
-             else '<p>표시할 양의 예측 기여도가 없습니다.</p>')
-    st.html(f'<section class="signals" aria-labelledby="churn-signals"><h2 id="churn-signals">이탈 회원의 주요 예측 신호</h2>'
-            f'<p class="signal-subtitle">이탈 회원 {churn_count:,}명 · 모델 예측을 높인 평균 기여 순위</p>'
-            f'{chart}<p class="signal-note">%p는 이탈 예측 확률을 높인 평균 기여도 · 가장 큰 기여도를 기준으로 막대 표시</p></section>')
-core.gap()
-
-with core.card("activity"):
-    log = AI.load()
-    core.title("리텐션 활동 현황", f"발송 기록 {len(log)}건")
-    if log:
-        L = pd.DataFrame(log)
-        k2 = st.columns(3)
-        k2[0].metric("발송 요청 회원 (실험군)", f"{int(L['실험군 발송'].sum()):,}명")
-        k2[1].metric("대조군 (미발송)", f"{int(L['대조군'].sum()):,}명")
-        k2[2].metric("최근 발송", L["발송 시각"].iloc[-1])
-        st.dataframe(L[["발송 시각", "원인 묶음", "대상", "실험군 발송", "채널", "상태"]].iloc[::-1].head(5),
-                     hide_index=True, width="stretch")
-    else:
-        st.markdown(core.alert("info", "발송 기록 없음", "리텐션 액션에서 메시지 생성 → 점검 → 발송하면 여기에 집계"),
-                    unsafe_allow_html=True)
-    st.caption("재구독 효과는 발송 30일 뒤 실험군·대조군 재구독률 비교로 확인 (현재 데이터에는 발송 후 결과 없음)")
+    left, right = st.columns([.94, 1.08])
+    with left, core.card("overview_split"):
+        segments = "".join(f'<span style="--dot:{FILLS[tier]};width:{shares[tier]:.6%}"></span>' for tier in TIERS)
+        legend = "".join(
+            f'<span><i class="overview-dot" style="--dot:{FILLS[tier]}" aria-hidden="true"></i>{tier} {shares[tier]:.1%}</span>'
+            for tier in TIERS
+        )
+        criteria = {
+            "고위험": "<strong>핵심 집중형</strong><br>모델이 우선 점검 대상으로 분류",
+            "중위험": "<strong>균형 대응형</strong><br>고위험과 함께 점검할 대상",
+            "저위험": "<strong>일반 모니터링</strong><br>기본 점검 범위 밖",
+        }
+        rows = []
+        for tier in TIERS:
+            group = results.loc[tier]
+            model_rate = f"{group.expected / group.members:.1%}" if group.members else "해당 없음"
+            rows.append(f'<tr><th scope="row">{tier}</th><td>{criteria[tier]}</td>'
+                        f'<td>{model_rate}</td><td>{ACTIONS[tier]}</td></tr>')
+        st.html(
+            f'<section class="overview-panel"><h2>위험 등급 비율</h2><p>전체 {total_members:,}명 · 고위험 + 중위험 + 저위험</p>'
+            f'<div class="overview-split" aria-hidden="true">{segments}</div><div class="overview-legend">{legend}</div>'
+            '<table class="overview-table" aria-label="위험 등급 기준과 대응"><thead><tr>'
+            '<th scope="col">등급</th><th scope="col">점검 기준</th><th scope="col">평균 이탈 예측 확률</th>'
+            f'<th scope="col">대응 예시</th></tr></thead><tbody>{"".join(rows)}</tbody></table>'
+            '<p class="overview-table-note">평균 이탈 예측 확률 = 해당 등급의 회원별 예측 확률 평균</p></section>'
+        )
+    with right, core.card("overview_gain"):
+        st.html('<section class="overview-panel overview-gain-heading"><h2>예상 이탈 비중 곡선</h2>'
+                f'<p>위험 순으로 점검 범위를 넓힐 때의 누적 예상 이탈 비중 · 전체 회원 {total_members:,}명</p></section>')
+        with st.popover("지표 설명", key="overview_gain_help"):
+            st.markdown(
+                f"- **가로축 · 점검 비율** = 점검 대상으로 고른 인원 ÷ 전체 회원 {total_members:,}명\n"
+                f"- **세로축 · 예상 이탈 비중** = 대상의 예측 확률 합계 ÷ 전체 예측 확률 합계(약 {total_expected:,.0f}명)\n"
+                "- **색 점** · 고위험만 점검한 결과와 중위험까지 넓힌 누적 결과\n"
+                "- **회색 점선** · 같은 인원을 무작위로 고를 때 기대되는 예상 이탈 비중. "
+                f"전체의 {reach:.1%}를 무작위로 고르면 전체 예상 이탈의 평균 {reach:.1%}가 포함됩니다."
+            )
+        gain_chart.render_gain(gain, points, total_members, total_expected)
+    st.caption("예상 이탈 인원은 회원별 예측 확률을 더한 추정값입니다.")
