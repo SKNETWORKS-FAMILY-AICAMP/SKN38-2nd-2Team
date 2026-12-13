@@ -2,10 +2,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo_dark.png">
-  <img src="docs/images/logo_light.png" alt="StayTune - 구독형 음악 서비스 고객 이탈 예측 분석 시스템" width="300">
+  <img src="docs/images/logo_light.png" alt="StayTune - 구독형 음악 서비스 고객 이탈 예측 분석 시스템" width="720">
 </picture>
 
-**구독 만료를 앞둔 회원 중 다음 달 떠날 회원을 미리 찾고,<br>이유와 대응까지 한 화면에서 제시하는 리텐션 의사결정 시스템**
+**구독 만료를 앞둔 회원 중 다음 달 떠날 회원을 미리 찾고, 이유와 대응까지 한 화면에서 제시하는 리텐션 의사결정 시스템**
 
 <!-- 배포 후 Live Demo 링크 교체 -->
 [![Live Demo](https://img.shields.io/badge/Streamlit-Live_Demo-FF4B4B?logo=streamlit&logoColor=white)](#5-시스템-화면)

@@ -28,7 +28,9 @@ def ensure_feature_file() -> Path:
             data_url = None
     if data_url:
         import gdown
-        gdown.download(data_url, str(f), quiet=True, fuzzy=True)
+        # URL에 'id='가 있으면 ID만 추출, 아니면 전체 문자열을 ID로 사용
+        file_id = data_url.split("id=")[-1].split("&")[0].strip() if "id=" in data_url else data_url.strip()
+        gdown.download(id=file_id, output=str(f), quiet=True)
     return f
 
 
