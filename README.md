@@ -13,6 +13,8 @@
 ![Python](https://img.shields.io/badge/Python-3.10~3.12-3776AB?logo=python&logoColor=white)
 [![Kaggle](https://img.shields.io/badge/Kaggle-KKBox_Churn-20BEFF?logo=kaggle&logoColor=white)](https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge)
 
+<br>
+
 | 분석 회원 | 변수 | 이탈률 | 최종 모델 | 성능 (test) | 상위 10% 연락 시 |
 |:---:|:---:|:---:|:---:|:---:|:---:|
 | 100,000명 | 22개 | 6.6% | CatBoost | Recall 0.76 · Precision 0.34 · PR-AUC 0.53 | 이탈자 65% 포착 (무작위 대비 6.5배) |
