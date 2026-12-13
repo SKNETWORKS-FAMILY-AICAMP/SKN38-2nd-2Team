@@ -1,419 +1,427 @@
-"""고·중위험 예측 대상의 가입·이용 특성 분석."""
+"""02 이탈 원인 및 패턴 분석 — 위험 등급(다중 선택+전체) 및 세그먼트 교차 분석."""
 from html import escape
 
-import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
 from app import core
 
+st.markdown(
+    "<style>[data-testid='stColumn'] { min-width: 0 !important; }</style>",
+    unsafe_allow_html=True,
+)
+
 D = core.get()
 all_features, probabilities, tiers = core.prediction_population(D["data"], D["name"])
-XA = all_features.loc[tiers.ne("저위험")]
-auto, plan, gap = (core.col(all_features, *core.ROLE[k]) for k in ("auto", "plan", "gap"))
+auto, plan, gap, cancel, full = (
+    core.col(all_features, *core.ROLE[k]) for k in ("auto", "plan", "gap", "cancel", "full")
+)
+listen7 = core.col(all_features, "secs_7d_sum", "secs_7d")
+listen30 = core.col(all_features, "secs_30d_sum", "secs_all")
+tenure = core.col(all_features, "tenure_days", "reg_days")
 
-
-def cohort_mask(features, risk_tiers, auto_column, cohort):
-    if auto_column and cohort == "자동갱신 OFF":
-        return features[auto_column].lt(.5)
-    return risk_tiers.ne("저위험")
-
-
-def listening_change_groups(current, change):
-    previous = (current - change).clip(lower=0)
-    relative = change.div(previous.where(previous.gt(0)))
-    order = ["50% 이상 감소", "50% 미만 감소", "유지·증가", "두 기간 모두 0초"]
-    groups = np.select(
-        [relative.le(-.5), relative.lt(0), previous.gt(0) | current.gt(0)],
-        order[:3], default=order[3],
-    )
-    return pd.Series(groups, index=current.index).where(current.notna() & change.notna()), order
-
-
-def churn_share_chart(groups, order, title, description):
-    counts = groups.value_counts().reindex(order, fill_value=0)
-    data = counts.rename_axis("group").reset_index(name="count")
-    data["share"] = data["count"] / len(groups)
-    data["color"] = np.where(data["count"].eq(data["count"].max()), core.RED, core.BRAND)
-    data["label"] = [f"{share:.1%} · {count:,}명" for share, count in zip(data["share"], data["count"])]
-    summary = ", ".join(f"{group} {label}" for group, label in zip(data["group"], data["label"]))
-    core.title(title)
-    chart = alt.Chart(data).encode(
-        y=alt.Y("group:N", sort=order, title=None, axis=alt.Axis(labelLimit=220)),
-        x=alt.X("share:Q", title="예측 대상 중 비중",
-                axis=alt.Axis(format="%", values=[0, .25, .5, .75, 1]),
-                scale=alt.Scale(domain=[0, 1.2])),
-    )
-    bars = chart.mark_bar(cornerRadiusEnd=4).encode(
-        color=alt.Color("color:N", scale=None, legend=None),
-        tooltip=[
-            alt.Tooltip("group:N", title="구간"),
-            alt.Tooltip("share:Q", title="예측 대상 중 비중", format=".1%"),
-            alt.Tooltip("count:Q", title="회원 수", format=","),
-        ],
-    )
-    labels = chart.mark_text(align="left", dx=5).encode(text="label:N")
-    st.altair_chart((bars + labels).properties(height=300, description=f"{title}. {summary}"),
-                    width="stretch")
-    st.caption(description)
-
-
-# 0시간은 관측 청취량이 양수인 회원과 별도로 표시한다.
 POSITIVE_HOURS = np.nextafter(0.0, 1.0)
-DAILY_LISTENING_BINS = (3600, [0, POSITIVE_HOURS, .25, .5, 1, 2, np.inf],
-                        ["0시간", "0초 초과~15분 미만", "15~30분 미만", "30분~1시간 미만",
-                         "1~2시간 미만", "2시간 이상"])
-INTERVAL_BINS = {
-    "last_ok_renew": (1, [0, .5, 2], ["갱신 OFF", "갱신 ON"]),
-    "days_since_last_log": (1, [0, 4, 8, 15, np.inf], ["0~3일", "4~7일", "8~14일", "15일 이상"]),
-    "tx_cnt": (1, [1, 6, 11, 21, 30, np.inf],
-               ["1~5건", "6~10건", "11~20건", "21~29건", "30건 이상"]),
-    "cancel_ratio": (1, [0, POSITIVE_HOURS, .05, .1, .2, np.inf],
-                     ["0%", "0% 초과~5% 미만", "5~10% 미만", "10~20% 미만", "20% 이상"]),
-    "daily_plan_price": (1, [0, 2, 4, 6, 8, np.inf],
-                         ["2 미만", "2~4 미만", "4~6 미만", "6~8 미만", "8 이상"]),
-    "secs_14d_sum": (3600, [0, POSITIVE_HOURS, 1, 3, 5, 10, 20, np.inf],
-                     ["0시간", "0초 초과~1시간 미만", "1~3시간 미만", "3~5시간 미만",
-                      "5~10시간 미만", "10~20시간 미만", "20시간 이상"]),
-    "secs_7d_sum": (3600, [0, POSITIVE_HOURS, 1, 5, 10, np.inf],
-                    ["0시간", "0초 초과~1시간 미만", "1~5시간 미만", "5~10시간 미만", "10시간 이상"]),
-    "secs_30d_mean": DAILY_LISTENING_BINS,
-    "total_day": (1, [0, 1, 90, 180, 365, np.inf],
-                  ["0일", "1~89일", "90~179일", "180~364일", "365일 이상"]),
-    "secs_7d_mean": DAILY_LISTENING_BINS,
-    "tenure_days": (1, [0, 365, 730, 1095, 1460, np.inf],
-                    ["1년 미만", "1~2년 미만", "2~3년 미만", "3~4년 미만", "4년 이상"]),
-    "secs_30d_sum": (3600, [0, POSITIVE_HOURS, 5, 20, 40, np.inf],
-                     ["0시간", "0초 초과~5시간 미만", "5~20시간 미만", "20~40시간 미만", "40시간 이상"]),
-    "ratio_25": (1, [0, .1, .2, .3, .5, np.inf],
-                 ["10% 미만", "10~20% 미만", "20~30% 미만", "30~50% 미만", "50% 이상"]),
-    "secs_14d_mean": DAILY_LISTENING_BINS,
-    "secs_trend_14d": (3600, [-np.inf, -5, -1, 1, 5, np.inf],
-                       ["−5시간 미만", "−5~−1시간 미만", "−1~+1시간 미만",
-                        "+1~+5시간 미만", "+5시간 이상"]),
+RISK_BINS = {
+    "0시간 (미청취)", "0일 (미접속)", "1~3일",
+    "15~29일", "30일 이상", "30일권", "30일 미만",
 }
+TIER_BUTTONS = ["고위험", "중위험", "저위험", "전체"]
+BASE_TIERS = ["고위험", "중위험", "저위험"]
+
+BASE_BAR_COLOR = "#94A3B8"
+NORMAL_DIST_COLOR = "#475569"
 
 
-def interval_groups(values, variable):
-    unit, edges, labels = INTERVAL_BINS[variable]
-    return pd.cut(values / unit, edges, labels=labels, right=False).cat.add_categories("확인 불가").fillna("확인 불가")
+def _sync_tier_selection():
+    """'전체' 클릭 시 3개 등급이 한 번에 선택되도록 상태 동기화."""
+    cur = st.session_state.get("patterns_tier_multi") or []
+    prev = st.session_state.get("_prev_patterns_tiers", ["고위험", "중위험"])
+    if "전체" in cur and "전체" not in prev:
+        st.session_state["patterns_tier_multi"] = BASE_TIERS.copy()
+    elif "전체" in cur:
+        st.session_state["patterns_tier_multi"] = [t for t in cur if t != "전체"] or BASE_TIERS.copy()
+    elif not cur:
+        st.session_state["patterns_tier_multi"] = BASE_TIERS.copy()
+    st.session_state["_prev_patterns_tiers"] = list(st.session_state["patterns_tier_multi"])
 
 
-def render_interval_counts(counts, vertical=False, compact=False, category_colors=None):
-    labels = []
-    for category in counts.index:
-        short = category
-        if compact:
-            short = short.replace("초 초과", "").replace("% 초과", "").replace(" 이상", "+")
-            if short.endswith(" 미만"):
-                short = short.removesuffix(" 미만")
-                if "~" not in short:
-                    short = f"~{short}"
-        labels.append(short)
-    intervals = pd.DataFrame({"구간": labels, "범위": counts.index.astype(str), "회원": counts.to_numpy()})
-    intervals["비중"] = intervals["회원"] / counts.sum()
-    intervals["색상"] = (intervals["범위"].map(category_colors).fillna(core.GRAY) if category_colors else
-                       np.where(intervals["회원"].eq(intervals["회원"].max()), core.RED, core.CYAN))
-    if vertical:
-        chart = alt.Chart(intervals).encode(
-            x=alt.X("구간:N", sort=labels, title=None, axis=alt.Axis(labelAngle=-28, labelOverlap=False, labelLimit=100)),
-            y=alt.Y("비중:Q", title=None, axis=None, scale=alt.Scale(domain=[0, max(.05, intervals["비중"].max() * 1.2)])),
-        )
-        bar_style = {"cornerRadiusTopLeft": 4, "cornerRadiusTopRight": 4}
-        text_style = {"dy": -9}
+def filter_population(features, risk_tiers, active_tiers, is_all_tiers, auto_opt, tenure_opt, plan_opt):
+    """위험 등급 + 자동갱신 상태 + 가입 기간 + 요금제 주기 교차 필터."""
+    base_mask = pd.Series(True, index=features.index)
+
+    if auto and auto_opt != "전체":
+        base_mask &= features[auto].lt(.5) if auto_opt == "자동갱신 OFF" else features[auto].ge(.5)
+
+    if tenure and tenure_opt != "전체":
+        if tenure_opt == "1년 미만 (신규)":
+            base_mask &= features[tenure].lt(365)
+        elif tenure_opt == "1~3년 (중기)":
+            base_mask &= features[tenure].between(365, 1094)
+        elif tenure_opt == "3년 이상 (장기)":
+            base_mask &= features[tenure].ge(1095)
+
+    if plan and plan_opt != "전체":
+        if plan_opt == "30일 이하 단기":
+            base_mask &= features[plan].between(1, 31)
+        elif plan_opt == "90일 이상 장기":
+            base_mask &= features[plan].ge(90)
+
+    sub_features = features.loc[base_mask]
+    sub_tiers = risk_tiers.loc[base_mask]
+    target_mask = sub_features.index.isin(sub_tiers.index[sub_tiers.isin(active_tiers)])
+
+    if is_all_tiers or "저위험" in active_tiers:
+        baseline_mask = sub_tiers.ne("저위험")
+        baseline_label = "고·중위험"
     else:
-        chart = alt.Chart(intervals).encode(
-            y=alt.Y("구간:N", sort=labels, title=None, axis=alt.Axis(labelLimit=145, labelPadding=6)),
-            x=alt.X("비중:Q", title=None, axis=None, scale=alt.Scale(domain=[0, 1.19])),
+        baseline_mask = sub_tiers.eq("저위험")
+        baseline_label = "저위험 회원"
+
+    return sub_features.loc[target_mask], sub_features.loc[baseline_mask], baseline_label
+
+
+def render_uniform_distribution(counts, summary_line):
+    """통일된 가로 분포 차트 + 두괄식 핵심 요약."""
+    total = max(int(counts.sum()), 1)
+    max_cnt = max(int(counts.max()), 1)
+    rows = []
+    for label, cnt in counts.items():
+        cnt = int(cnt)
+        share = cnt / total
+        width_pct = max(cnt / max_cnt * 100, 1.5) if cnt > 0 else 0
+        is_risk = str(label) in RISK_BINS
+        bar_color = core.RED if is_risk else NORMAL_DIST_COLOR
+        txt_color = core.ink(core.RED) if is_risk else core.NAVY
+        badge = '<span class="dist-tag">위험</span>' if is_risk else ""
+        rows.append(
+            f'<div class="udist-row">'
+            f'  <div class="udist-lbl">{escape(str(label))}{badge}</div>'
+            f'  <div class="udist-track"><div class="udist-fill" style="width:{width_pct:.1f}%;background:{bar_color}"></div></div>'
+            f'  <div class="udist-pct" style="color:{txt_color}">{share:.1%}</div>'
+            f'  <div class="udist-cnt">{cnt:,}명</div>'
+            f'</div>'
         )
-        bar_style = {"cornerRadiusEnd": 4, "size": 15}
-        text_style = {"align": "left", "dx": 6}
-    bars = chart.mark_bar(**bar_style).encode(
-        color=alt.Color("색상:N", scale=None, legend=None),
-        tooltip=[alt.Tooltip("범위:N"), alt.Tooltip("회원:Q", format=","), alt.Tooltip("비중:Q", format=".1%")]
+
+    st.html(
+        f"""<style>
+        .udist-wrap {{display:flex; flex-direction:column; margin-top:.15rem}}
+        .udist-row {{display:grid; grid-template-columns:8.8rem 1fr 3.6rem 4.6rem; align-items:center; gap:.65rem;
+                     padding:.5rem .2rem; border-bottom:1px solid #F1F5F9}}
+        .udist-row:last-child {{border-bottom:none}}
+        .udist-lbl {{font-size:.84rem; font-weight:600; color:{core.NAVY}; display:flex; align-items:center; gap:.35rem; white-space:nowrap}}
+        .dist-tag {{font-size:.66rem; font-weight:700; color:{core.ink(core.RED)}; background:#FDE3E8; padding:1px 5px; border-radius:4px}}
+        .udist-track {{height:8px; background:#EEF2F6; border-radius:999px; overflow:hidden}}
+        .udist-fill {{height:100%; border-radius:999px}}
+        .udist-pct {{font-size:.85rem; font-weight:800; text-align:right; font-variant-numeric:tabular-nums}}
+        .udist-cnt {{font-size:.78rem; color:{core.GRAY}; text-align:right; font-variant-numeric:tabular-nums}}
+        .udist-note {{margin-top:.8rem; padding:.6rem .8rem; border-radius:8px; background:{core.SOFT[core.CYAN]};
+                      border-left:3.5px solid {core.CYAN}; font-size:.82rem; font-weight:600; color:{core.NAVY}; line-height:1.45}}
+        </style>
+        <div class="udist-wrap">{"".join(rows)}</div>
+        <div class="udist-note">{escape(summary_line)}</div>"""
     )
-    values = chart.mark_text(color=core.NAVY, fontWeight=600, **text_style).encode(
-        text=alt.Text("비중:Q", format=".1%")
-    )
-    height = 225 if vertical else max(140, len(counts) * 33)
-    st.altair_chart((bars + values).properties(height=height).configure_view(stroke=None),
-                    width="stretch", alt="선택한 변수 구간별 회원 비중. 자세한 구간 경계와 인원은 툴팁에 표시됩니다.")
 
 
-SIGNAL_LABELS = {
-    "last_ok_renew": "자동갱신 꺼짐·해지",
-    "days_since_last_log": "마지막 청취 후 경과일",
-    "cancel_ratio": "해지 거래 비율",
-    "secs_7d_sum": "최근 7일 청취 시간",
-    "secs_14d_sum": "최근 14일 청취 시간",
-    "tx_cnt": "거래 횟수",
-}
+def render_cohort_comparison(selected_X, baseline_X, selected_label, baseline_label, cohort_color, is_risk_selected=True):
+    """선택 그룹 vs 비교 기준 그룹 핵심 행동 격차 비교."""
+    metrics = []
+    if auto:
+        s_val, b_val = selected_X[auto].lt(.5).mean(), baseline_X[auto].lt(.5).mean()
+        diff = (s_val - b_val) * 100
+        metrics.append(("자동갱신 OFF 비율 · 결제 이탈 직결", s_val, b_val, f"{s_val:.1%}", f"{b_val:.1%}", f"{diff:+.1f}%p", max(s_val, b_val, .01), diff > 0))
+    if listen7:
+        s_val, b_val = selected_X[listen7].le(0).mean(), baseline_X[listen7].le(0).mean()
+        diff = (s_val - b_val) * 100
+        metrics.append(("최근 7일 무청취 비율 · WAU 활동 단절", s_val, b_val, f"{s_val:.1%}", f"{b_val:.1%}", f"{diff:+.1f}%p", max(s_val, b_val, .01), diff > 0))
+    if listen30:
+        s_val, b_val = float((selected_X[listen30] / 3600).mean()), float((baseline_X[listen30] / 3600).mean())
+        diff = s_val - b_val
+        metrics.append(("최근 30일 청취 시간 · 구독 활용도", s_val, b_val, f"{s_val:.1f}시간", f"{b_val:.1f}시간", f"{diff:+.1f}시간", max(s_val, b_val, 1.0), diff < 0))
+    if "ratio_25" in selected_X:
+        s_val, b_val = float(selected_X["ratio_25"].mean()), float(baseline_X["ratio_25"].mean())
+        diff = (s_val - b_val) * 100
+        metrics.append(("25% 미만 조기 스킵률 · 콘텐츠 불만족", s_val, b_val, f"{s_val:.1%}", f"{b_val:.1%}", f"{diff:+.1f}%p", max(s_val, b_val, .01), diff > 0))
+    elif full:
+        s_val, b_val = float(selected_X[full].mean()), float(baseline_X[full].mean())
+        diff = (s_val - b_val) * 100
+        metrics.append(("곡 완청 비율 · 청취 몰입도", s_val, b_val, f"{s_val:.1%}", f"{b_val:.1%}", f"{diff:+.1f}%p", max(s_val, b_val, .01), diff < 0))
+    if cancel:
+        s_val, b_val = selected_X[cancel].gt(0).mean(), baseline_X[cancel].gt(0).mean()
+        diff = (s_val - b_val) * 100
+        metrics.append(("과거 해지 이력 비율 · 반복 이탈 성향", s_val, b_val, f"{s_val:.1%}", f"{b_val:.1%}", f"{diff:+.1f}%p", max(s_val, b_val, .01), diff > 0))
 
-
-@st.cache_data(show_spinner="예측 신호 계산 중…")
-def positive_contributions(data_name, model, cohort):
-    data = core._load(data_name)
-    features, _, risk_tiers = core.prediction_population(data_name, model)
-    renewal = core.col(features, *core.ROLE["auto"])
-    selected = features.loc[cohort_mask(features, risk_tiers, renewal, cohort)]
-    return core.contrib(data, selected).clip(lower=0) if not selected.empty else pd.DataFrame(index=selected.index)
-
-
-def render_prediction_signals(contributions):
-    average = contributions.mean()
-    top = average.loc[average.gt(0)].nlargest(8)
-    if top.empty:
-        st.info("표시할 양의 예측 기여도가 없습니다.")
+    if not metrics:
+        st.info("비교할 행동 지표가 없습니다.")
         return
 
-    rows = []
-    for rank, (feature, value) in enumerate(top.items(), start=1):
-        label = escape(SIGNAL_LABELS.get(feature, core.label(feature)))
-        rows.append(
-            f'<li><span aria-hidden="true">{rank}</span><div><div class="signals-line">'
-            f'<strong>{label}</strong><small>{value * 100:.2f}%p</small></div>'
-            f'<div class="signals-track" aria-hidden="true"><span style="width:{value / top.iloc[0]:.2%}"></span></div></div></li>'
+    s_color = cohort_color
+    b_color = BASE_BAR_COLOR if is_risk_selected else core.RED
+
+    rows_html = []
+    for title, s_v, b_v, s_txt, b_txt, diff_txt, scale, is_worse in metrics:
+        s_w = min(max(s_v / scale * 100, 2), 100)
+        b_w = min(max(b_v / scale * 100, 2), 100)
+        diff_color = core.ink(cohort_color) if is_worse else core.NAVY
+        rows_html.append(
+            f'<div class="cmp-item">'
+            f'  <div class="cmp-head"><b>{escape(title)}</b><span style="color:{diff_color};font-weight:700">{escape(diff_txt)}</span></div>'
+            f'  <div class="cmp-row"><span class="cmp-lbl">{escape(selected_label)}</span>'
+            f'    <div class="cmp-track"><div class="cmp-fill" style="width:{s_w:.1f}%;background:{s_color}"></div></div>'
+            f'    <span class="cmp-val">{escape(s_txt)}</span></div>'
+            f'  <div class="cmp-row"><span class="cmp-lbl">{escape(baseline_label)}</span>'
+            f'    <div class="cmp-track"><div class="cmp-fill" style="width:{b_w:.1f}%;background:{b_color}"></div></div>'
+            f'    <span class="cmp-val">{escape(b_txt)}</span></div>'
+            f'</div>'
         )
+
     st.html(
-        "<style>"
-        ".patterns-signals {list-style:none; margin:0; padding:0; color:#10263b}"
-        ".patterns-signals li {display:grid; grid-template-columns:1.1rem minmax(0,1fr); gap:.45rem; margin:0 0 .62rem}"
-        ".signals-line {display:flex; justify-content:space-between; align-items:baseline; gap:.4rem}"
-        ".signals-line small {color:#5f6f7e; white-space:nowrap; font-variant-numeric:tabular-nums}"
-        ".signals-track {height:5px; border-radius:8px; background:#e6eef3; margin-top:.32rem}"
-        ".signals-track span {display:block; height:100%; background:#139fd6; border-radius:inherit}"
-        f".patterns-signals li:first-child .signals-track span {{background:{core.RED}}}"
-        "</style>"
-        f'<ol class="patterns-signals" role="list">{"".join(rows)}</ol>'
+        f"""<style>
+        .cmp-legend {{display:flex; gap:1rem; font-size:.8rem; color:{core.GRAY}; margin-bottom:.6rem}}
+        .cmp-legend span {{display:inline-flex; align-items:center; gap:.35rem}}
+        .cmp-legend i {{width:10px; height:10px; border-radius:3px; display:inline-block}}
+        .cmp-item {{margin-bottom:.7rem; padding-bottom:.6rem; border-bottom:1px solid #F1F5F9}}
+        .cmp-item:last-child {{margin-bottom:0; padding-bottom:0; border-bottom:none}}
+        .cmp-head {{display:flex; justify-content:space-between; font-size:.84rem; color:{core.NAVY}; margin-bottom:.25rem}}
+        .cmp-row {{display:grid; grid-template-columns:5.4rem 1fr 4.2rem; align-items:center; gap:.5rem; margin:.16rem 0}}
+        .cmp-lbl {{font-size:.76rem; color:{core.GRAY}; white-space:nowrap}}
+        .cmp-track {{height:7px; background:#EEF2F6; border-radius:999px; overflow:hidden}}
+        .cmp-fill {{height:100%; border-radius:999px}}
+        .cmp-val {{font-size:.8rem; font-weight:700; color:{core.NAVY}; text-align:right; font-variant-numeric:tabular-nums}}
+        </style>
+        <div class="cmp-legend">
+          <span><i style="background:{s_color}"></i>{escape(selected_label)} ({len(selected_X):,}명)</span>
+          <span><i style="background:{b_color}"></i>{escape(baseline_label)} ({len(baseline_X):,}명)</span>
+        </div>
+        {"".join(rows_html)}"""
     )
-    st.caption("%p는 예측 확률을 높인 평균 기여도입니다. 막대 길이는 가장 큰 기여도 기준입니다.")
 
 
-core.header("이탈 패턴 분석", "이탈 원인 및 패턴 분석",
-            f"전체 회원 {len(all_features):,}명에서 고·중위험 또는 자동갱신 OFF 회원의 이용 패턴을 비교합니다.",
-            nxt="리텐션 액션 (원인별 대책)")
+def render_condition_table(features, scores):
+    conditions = [
+        ("자동갱신 OFF · 만료 시 즉시 이탈", core.ROLE["auto"], lambda s: s.lt(.5)),
+        ("최근 7일 무청취 · 주간 활성(WAU) 단절", ("secs_7d_sum", "secs_7d"), lambda s: s.le(0)),
+        ("단기 요금제 31일 이하 · 매월 갱신 이탈 노출", core.ROLE["plan"], lambda s: s.between(1, 31)),
+        ("마지막 청취 후 8일 이상 경과 · 휴면 전환", core.ROLE["gap"], lambda s: s.ge(8)),
+        ("과거 해지 기록 보유 · 반복 이탈 성향", core.ROLE["cancel"], lambda s: s.gt(0)),
+    ]
+    tr_html = []
+    td_pad = "padding:10px 12px; vertical-align:middle; font-size:0.85rem; white-space:nowrap;"
+    for cond_label, columns, matches in conditions:
+        column = core.col(features, *columns)
+        if column is None:
+            continue
+        result = scores.loc[matches(features[column])]
+        cnt_txt = f"{len(result):,}명"
+        prob_txt = f"{result.mean():.1%}" if len(result) else "—"
+        exp_txt = f"{result.sum():,.0f}명" if len(result) else "0명"
+        tr_html.append(
+            f'<tr style="border-bottom:1px solid #F1F5F9;">'
+            f'<td style="{td_pad} text-align:left; font-weight:600; color:{core.NAVY};">{escape(cond_label)}</td>'
+            f'<td style="{td_pad} text-align:right; color:#1E293B;">{cnt_txt}</td>'
+            f'<td style="{td_pad} text-align:right; font-weight:700; color:{core.ink(core.RED)};">{prob_txt}</td>'
+            f'<td style="{td_pad} text-align:right; font-weight:700; color:{core.NAVY};">{exp_txt}</td>'
+            f'</tr>'
+        )
+    if not tr_html:
+        st.info("비교 조건 데이터가 없습니다.")
+        return
 
-member_groups = ["고·중위험", "자동갱신 OFF"] if auto else ["고·중위험"]
+    th_style = "padding:8px 12px 10px 12px; border-bottom:1.5px solid #E2E8F0; color:#475569; font-weight:700; font-size:0.8rem; white-space:nowrap;"
+    st.markdown(
+        '<div style="width:100%; overflow-x:auto;">'
+        '<table style="width:100%; border-collapse:collapse; margin-top:4px;">'
+        '<thead><tr>'
+        f'<th style="{th_style} text-align:left;">이탈 위험 조건</th>'
+        f'<th style="{th_style} text-align:right;">해당 회원</th>'
+        f'<th style="{th_style} text-align:right;">평균 이탈 예측 확률</th>'
+        f'<th style="{th_style} text-align:right;">예상 이탈 인원</th>'
+        '</tr></thead>'
+        f'<tbody>{"".join(tr_html)}</tbody>'
+        '</table>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
 
-# ── 기존 그룹별 이탈률 ──
-st.subheader("회원 그룹별 비교")
-opts = [variable for variable in INTERVAL_BINS if variable in XA]
-with core.controls("pat"):
-    who = st.segmented_control("대상 회원", member_groups, default="고·중위험", key="patterns_group_cohort",
-                               help="자동갱신 OFF는 위험 등급과 관계없이 집계하며, 마지막 거래가 해지인 회원도 포함합니다.") or "고·중위험"
-mask = cohort_mask(all_features, tiers, auto, who)
-X = all_features.loc[mask]
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 헤더 & 1단: 위험 등급(중복 선택 + 전체) · 자동갱신 상태 · 가입 기간 · 요금제 주기
+# ══════════════════════════════════════════════════════════════════════════════
+core.header(
+    "이탈 패턴 분석",
+    "이탈 원인 및 패턴 분석",
+    f"예측 대상 {len(all_features):,}명 · 위험 등급 및 세그먼트별 핵심 행동 격차 분석",
+)
+
+# ── 헤더 ──
+title_slot = st.empty()
+
+# ── 1단: 회원 선택 & What-If 시뮬레이션 ──
+with core.controls("pat", "분석 세그먼트 설정"):
+    f1, f2, f3, f4 = st.columns([1.65, 1.0, 1.0, 1.0])
+    with f1:
+        raw_tiers = st.segmented_control(
+            "위험 등급 (중복 선택)",
+            TIER_BUTTONS,
+            selection_mode="multi",
+            default=["고위험", "중위험"],
+            key="patterns_tier_multi",
+            on_change=_sync_tier_selection,
+            width="stretch",
+        )
+    with f2:
+        auto_sel = st.selectbox(
+            "자동갱신 상태",
+            ["전체", "자동갱신 OFF", "자동갱신 ON"],
+            key="patterns_auto_filter",
+            help="자동갱신 ON이면서 위험군인 회원은 결제 해지 전 단계의 잠재 이탈군입니다.",
+        )
+    with f3:
+        tenure_sel = st.selectbox("가입 기간", ["전체", "1년 미만 (신규)", "1~3년 (중기)", "3년 이상 (장기)"], key="patterns_tenure_filter")
+    with f4:
+        plan_sel = st.selectbox("요금제 주기", ["전체", "30일 이하 단기", "90일 이상 장기"], key="patterns_plan_filter")
+
+active_tiers = [t for t in BASE_TIERS if t in (raw_tiers or BASE_TIERS)] or BASE_TIERS
+is_all_tiers = set(active_tiers) == set(BASE_TIERS)
+who_label = "전체 회원" if is_all_tiers else "·".join(active_tiers)
+
+X, X_base, baseline_label = filter_population(all_features, tiers, active_tiers, is_all_tiers, auto_sel, tenure_sel, plan_sel)
 selected_count = len(X)
-is_off = who == "자동갱신 OFF"
-trend = core.col(X, *core.ROLE["trend"])
-gap_order = ["0~3일", "4~7일", "8~14일", "15일 이상", "청취 기록 없음"]
-gap_groups = pd.Series(dtype=object)
-if gap:
-    gap_groups = pd.cut(X[gap], [0, 4, 8, 15, np.inf], labels=gap_order[:4], right=False).astype(object)
-    if "total_day" in X:
-        gap_groups = gap_groups.mask(X["total_day"].eq(0), "청취 기록 없음")
-    gap_groups = gap_groups.fillna("확인 불가")
+segment_total = len(all_features) if is_all_tiers else (selected_count + len(X_base))
+is_risk_selected = (not is_all_tiers) and ("저위험" not in active_tiers)
 
-if is_off:
-    behavior_title = "15일 이상 청취 공백"
-    behavior_chart_title = "자동갱신 OFF 회원의 청취 공백"
-    behavior_order = gap_order
-    behavior_groups = gap_groups
-    behavior_count = int(gap_groups.eq("15일 이상").sum())
-    behavior_detail = "공백 15일 이상 · 기록 없음 별도"
+if is_all_tiers:
+    cohort_color = core.NAVY
+elif active_tiers == ["중위험"]:
+    cohort_color = core.AMBER
+elif active_tiers == ["저위험"]:
+    cohort_color = core.GRAY
 else:
-    behavior_title = "최근 14일 청취 감소"
-    behavior_chart_title = "최근 2주 청취 시간 증감 비교"
-    behavior_order = []
-    behavior_groups = pd.Series(dtype=object)
-    listen = core.col(X, *core.ROLE["listen14"])
-    if listen and trend:
-        behavior_groups, behavior_order = listening_change_groups(X[listen], X[trend])
-    behavior_count = int(X[trend].lt(0).sum()) if trend else 0
-    behavior_detail = "직전 2주 대비"
+    cohort_color = core.RED
 
-has_behavior = bool(selected_count and (gap if is_off else trend))
-behavior_rate = f"{behavior_count / selected_count:.1%}" if has_behavior else "—"
-gap_detail_groups = gap_groups
-gap_detail_order = gap_order
-if is_off and gap:
-    long_gap_order = ["15~29일", "30~59일", "60일 이상"]
-    long_gap_groups = pd.cut(X[gap], [15, 30, 60, np.inf], labels=long_gap_order, right=False).astype(object)
-    gap_detail_groups = gap_groups.where(gap_groups.ne("15일 이상"), long_gap_groups)
-    gap_detail_order = [*gap_order[:3], *long_gap_order, "청취 기록 없음"]
 plan_order = ["30일 미만", "30일권", "31~89일", "90일+"]
-plan_groups = pd.Series(dtype=object)
-if plan:
-    plan_groups = pd.cut(X[plan], [0, 30, 31, 90, np.inf], labels=plan_order, right=False).astype(object)
+plan_groups = (
+    pd.cut(X[plan], [0, 30, 31, 90, np.inf], labels=plan_order, right=False).astype(object)
+    if plan and selected_count else pd.Series(dtype=object)
+)
 
 core.gap()
 k = st.columns(4)
 with k[0]:
-    if is_off:
-        detail = f"전체 {len(all_features):,}명 중 {selected_count / len(all_features):.1%} · 저위험 포함"
-    else:
-        detail = f"전체 회원의 {selected_count / len(all_features):.1%}"
-        if auto and selected_count:
-            detail += f" · 자동갱신 OFF {X[auto].lt(.5).mean():.1%}"
-    core.kpi("대상 회원 수", f"{selected_count:,}명", detail, core.RED)
+    sub = f"세그먼트 내 {selected_count / max(segment_total, 1):.1%}"
+    if auto and selected_count:
+        sub += f" · 갱신 OFF {X[auto].lt(.5).mean():.1%}"
+    core.kpi("분석 대상 규모", f"{selected_count:,}명", sub, cohort_color)
 with k[1]:
-    detail = f"{behavior_count:,}명 · {behavior_detail}" if has_behavior else "집계할 데이터 없음"
-    core.kpi(behavior_title, behavior_rate, detail, core.INK)
+    if listen7 and selected_count:
+        no7_cnt = int(X[listen7].le(0).sum())
+        core.kpi("최근 7일 무청취율", f"{no7_cnt / selected_count:.1%}", f"{no7_cnt:,}명 · 주간 활성(WAU) 단절", core.NAVY)
+    else:
+        core.kpi("최근 7일 무청취율", "—", "데이터 없음", core.NAVY)
 with k[2]:
     if gap and selected_count:
         gap_days = X[gap].where(X[gap].ge(0), 0)
         if "total_day" in X:
             gap_days = gap_days.where(X["total_day"].gt(0), 0)
-        core.kpi("청취 공백", f"{gap_days.mean():.1f}일", "선택 회원 평균 · 기록 없음은 0일")
+        base_gap = f"{baseline_label} {X_base[gap].where(X_base[gap].ge(0), 0).mean():.1f}일" if len(X_base) else "비교군 없음"
+        core.kpi("평균 청취 공백", f"{gap_days.mean():.1f}일", f"마지막 청취 경과 · {base_gap}", core.NAVY)
     else:
-        core.kpi("청취 공백", "—", "집계할 데이터 없음")
+        core.kpi("평균 청취 공백", "—", "데이터 없음", core.NAVY)
 with k[3]:
     if plan and selected_count:
-        core.kpi("30일 요금제 비율", f"{plan_groups.eq('30일권').mean():.1%}",
-                 f"장기권(90일+) {plan_groups.eq('90일+').mean():.1%}")
+        core.kpi(
+            "30일 요금제 비중",
+            f"{plan_groups.eq('30일권').mean():.1%}",
+            f"장기권(90일+) {plan_groups.eq('90일+').mean():.1%}",
+            core.NAVY,
+        )
     else:
-        core.kpi("30일 요금제 비율", "—", "집계할 데이터 없음")
+        core.kpi("30일 요금제 비중", "—", "데이터 없음", core.NAVY)
+
 core.gap()
+# ── 2단: 좌측(행동 격차 비교) + 우측(구간별 세부 분포) ──
+col_left, col_right = st.columns(2)
 
-# ── 상단 카드와 같은 순서의 구성 그래프 ──
-st.caption(f"선택 회원 {selected_count:,}명 기준 · 각 그래프는 상단 지표의 구성을 보여줍니다.")
-charts = [
-    ("tiers", "대상 회원의 위험 등급", tiers.loc[X.index], ["고위험", "중위험", "저위험"],
-     "선택 회원을 모델의 위험 등급별로 나눈 비중"),
-    ("behavior", behavior_chart_title, behavior_groups, behavior_order, behavior_detail),
-    ("gap", "청취 공백 구간별 분포", gap_detail_groups, gap_detail_order,
-     "마지막 청취일부터 경과한 일수 · 청취 기록 없음은 별도로 표시"),
-    ("plan", "요금제 기간별 분포", plan_groups, plan_order,
-     "30일권은 정확히 30일인 요금제 · 장기권은 90일 이상"),
-]
-for index, (key, title, categories, order, description) in enumerate(charts):
-    if index % 2 == 0:
-        chart_columns = st.columns(2)
-    with chart_columns[index % 2], core.card(f"patterns_summary_{key}"):
-        core.title(title)
-        if categories.empty:
-            st.info("해당 구간을 집계할 데이터가 없습니다.")
-        else:
-            counts = categories.fillna("확인 불가").value_counts()
-            chart_order = list(dict.fromkeys([*order, *counts.index]))
-            counts = counts.reindex(chart_order, fill_value=0)
-            grade_colors = {"고위험": core.RED, "중위험": "#e3a91b", "저위험": core.GREEN} if key == "tiers" else None
-            render_interval_counts(counts.loc[counts.gt(0)], category_colors=grade_colors)
-            st.caption(description)
-core.gap()
-
-# ── 변수 구간별 회원 비중 ──
-interval_col, reference_col = st.columns(2)
-with interval_col, core.card("free"):
-    if opts:
-        chart_heading = st.container()
-        var = st.selectbox("구간별 회원 비중을 볼 변수", opts,
-                           index=opts.index("secs_14d_sum") if "secs_14d_sum" in opts else 0,
-                           format_func=core.label, key="patterns_interval_variable")
-        with chart_heading:
-            core.title(f"{core.label(var)} 구간별 회원 비중", f"선택 대상 {len(X):,}명 기준")
-        if X.empty:
-            st.info("선택한 대상에 회원이 없습니다.")
-        else:
-            groups = interval_groups(X[var], var)
-            if var == "days_since_last_log" and "total_day" in X:
-                groups = groups.cat.add_categories("청취 기록 없음").mask(X["total_day"].eq(0), "청취 기록 없음")
-            counts = groups.value_counts(sort=False)
-            st.caption("막대 비중 = 해당 구간 회원 수 ÷ 선택 회원 수")
-            if counts.get("확인 불가", 0) == 0:
-                counts = counts.drop("확인 불가")
-            render_interval_counts(counts, vertical=var == "secs_14d_sum", compact=True)
-    else:
-        st.info("고정 구간을 설정한 변수가 없습니다.")
-
-with reference_col, core.card("patterns_signals"):
-    core.title(f"{who} 회원의 주요 예측 신호", f"선택 회원 {len(X):,}명 · 모델 예측을 높인 평균 기여 순위")
-    if X.empty:
-        st.info("선택한 대상에 회원이 없습니다.")
-    else:
-        contributions = positive_contributions(D["data"], D["name"], who)
-        render_prediction_signals(contributions.loc[X.index])
-core.gap()
-
-# ── 이탈자의 청취 행동 ──
-listening_members = X
-st.html(f'<div aria-hidden="true" style="height:4px;background:{core.BRAND};border-radius:4px"></div>')
-st.subheader(f"{who} 회원의 청취 행동")
-st.caption(f"선택 회원 {len(listening_members):,}명 기준")
-if listening_members.empty:
-    st.info("선택한 대상에 회원이 없습니다.")
-else:
-    gap_col, trend_col = st.columns(2)
-    with gap_col, core.card("churn_gap"):
-        if gap:
-            order = ["0~6일", "7~14일", "15~29일", "30일 이상"]
-            groups = pd.cut(listening_members[gap], [-1, 6, 14, 29, np.inf], labels=order).astype("object")
-            if groups.isna().any():
-                order.append("확인 불가")
-            churn_share_chart(groups.fillna("확인 불가"), order, "마지막 청취 후 경과일",
-                              "관측 기준일로부터 마지막 청취 기록일까지")
-        else:
-            st.info("마지막 청취 후 경과일 데이터가 없습니다.")
-    with trend_col, core.card("churn_trend"):
-        listen = core.col(XA, *core.ROLE["listen14"])
-        trend = core.col(XA, *core.ROLE["trend"])
-        if listen and trend:
-            groups, order = listening_change_groups(listening_members[listen], listening_members[trend])
-            if groups.isna().any():
-                order.append("확인 불가")
-            churn_share_chart(groups.fillna("확인 불가"), order, "14일 청취량 변화",
-                              "최근 14일과 직전 14일의 총 청취 시간 비교")
-        else:
-            st.info("14일 청취량 변화 데이터가 없습니다.")
-    st.html(
-        '<div class="note" style="text-align:center">'
-        '막대 비중 = 해당 구간의 회원 수 ÷ 선택 회원 수'
-        '</div>'
+with col_left, core.card("cohort_cmp"):
+    core.title(
+        f"{who_label} vs {baseline_label} 행동 격차",
+        f"{who_label}({selected_count:,}명) vs {baseline_label}({len(X_base):,}명) · 주요 지표 차이",
     )
-core.gap()
-
-# ── 조건별 예측 지표 ──
-def condition_rows(features, scores):
-    conditions = [
-        ("마지막 요금제 31일 이하", core.ROLE["plan"], lambda s: s.between(1, 31)),
-        ("자동갱신 끔", core.ROLE["auto"], lambda s: s.lt(.5)),
-        ("최근 14일 청취량 감소", core.ROLE["trend"], lambda s: s.lt(0)),
-        ("마지막 청취 후 8일 이상", core.ROLE["gap"], lambda s: s.ge(8)),
-        ("과거 해지 기록 있음", core.ROLE["cancel"], lambda s: s.gt(0)),
-        ("관측 기간 중 청취 기록 90일 미만", ("total_day", "days_all"), lambda s: s.between(0, 89)),
-    ]
-    rows = []
-    for label, columns, matches in conditions:
-        column = core.col(features, *columns)
-        if column is None:
-            continue
-        result = scores.loc[matches(features[column])]
-        rows.append({
-            "비교 조건": label,
-            "대상 회원": len(result),
-            "평균 이탈 예측 확률": f"{result.mean():.1%}" if len(result) else "—",
-            "예상 이탈 인원": f"{result.sum():,.1f}",
-        })
-    return rows
-
-
-with core.card("hyp"):
-    hyp_heading = st.container()
-    hyp_group = st.segmented_control("대상 회원", member_groups, default="고·중위험",
-                                     key="patterns_hypothesis_cohort", width="stretch") or "고·중위험"
-    hyp_mask = cohort_mask(all_features, tiers, auto, hyp_group)
-    denominator_label = "자동갱신 OFF 전체 회원" if hyp_group == "자동갱신 OFF" else "고·중위험 회원 전체"
-    hyp_X = all_features.loc[hyp_mask]
-    denominator = len(hyp_X)
-    with hyp_heading:
-        core.title("조건별 예측 지표", f"{denominator_label} {denominator:,}명 기준")
-    if hyp_X.empty:
-        st.info("해당 대상에 포함되는 회원이 없습니다.")
+    if X.empty or X_base.empty:
+        st.info("선택한 세그먼트에 비교할 회원 표본이 부족합니다.")
     else:
-        rows = condition_rows(hyp_X, probabilities.loc[hyp_X.index])
-        if rows:
-            table = pd.DataFrame(rows)
-            st.dataframe(table, hide_index=True, width="stretch")
-            st.caption("예상 이탈 인원은 조건에 해당하는 회원의 예측 확률 합계입니다. 조건은 서로 겹칠 수 있습니다.")
-        else:
-            st.info("비교 조건에 사용할 데이터가 없습니다.")
+        render_cohort_comparison(X, X_base, who_label, baseline_label, cohort_color, is_risk_selected=is_risk_selected)
+
+with col_right, core.card("dist_tabs"):
+    core.title("행동·이용 패턴 세부 분포", f"대상 {selected_count:,}명 기준 구간 비중 · 붉은 표시는 위험 구간")
+    dist_tabs = ["최근 7일 청취", "청취 경과일", "요금제 기간", "30일 청취 시간"]
+    chosen_tab = st.segmented_control(
+        "분포 항목",
+        dist_tabs,
+        default="최근 7일 청취",
+        key="patterns_dist_tab",
+        label_visibility="collapsed",
+        width="stretch",
+    ) or "최근 7일 청취"
+
+    if X.empty:
+        st.info("선택한 조건에 해당하는 회원이 없습니다.")
+    elif chosen_tab == "최근 7일 청취" and listen7:
+        labels_7d = ["0시간 (미청취)", "1시간 미만", "1~3시간", "3~5시간", "5~10시간", "10시간+"]
+        s_7d = pd.cut(
+            X[listen7] / 3600,
+            [0, POSITIVE_HOURS, 1, 3, 5, 10, np.inf],
+            labels=labels_7d,
+            right=False,
+        )
+        counts = s_7d.value_counts().reindex(labels_7d, fill_value=0)
+        zero_cnt = int(counts["0시간 (미청취)"])
+        render_uniform_distribution(
+            counts,
+            f"핵심 요약: 최근 7일 미청취 {zero_cnt:,}명({zero_cnt / max(selected_count, 1):.1%}) — 만료 전 즉각 푸시 개입 최우선 타깃",
+        )
+    elif chosen_tab == "청취 경과일" and gap:
+        gap_order = ["0~3일", "4~7일", "8~14일", "15~29일", "30일 이상"]
+        g_series = pd.cut(X[gap], [0, 4, 8, 15, 30, np.inf], labels=gap_order, right=False).astype(object)
+        if "total_day" in X:
+            g_series = g_series.mask(X["total_day"].eq(0), "청취 기록 없음")
+            gap_order = [*gap_order, "청취 기록 없음"]
+        counts = g_series.fillna("확인 불가").value_counts().reindex(gap_order, fill_value=0)
+        counts = counts.loc[counts.gt(0)]
+        long_gap = int(counts.reindex(["15~29일", "30일 이상"], fill_value=0).sum())
+        render_uniform_distribution(
+            counts,
+            f"핵심 요약: 마지막 청취 후 15일 이상 경과 {long_gap:,}명({long_gap / max(selected_count, 1):.1%}) — 장기 휴면 이탈군",
+        )
+    elif chosen_tab == "요금제 기간" and plan:
+        counts = plan_groups.fillna("확인 불가").value_counts().reindex(plan_order, fill_value=0)
+        counts = counts.loc[counts.gt(0)]
+        short_plan = int(counts.reindex(["30일 미만", "30일권"], fill_value=0).sum())
+        render_uniform_distribution(
+            counts,
+            f"핵심 요약: 30일 이하 단기권 {short_plan:,}명({short_plan / max(selected_count, 1):.1%}) — 매월 갱신 시점 이탈 노출",
+        )
+    elif chosen_tab == "30일 청취 시간" and listen30:
+        labels_30d = ["0시간 (미청취)", "5시간 미만", "5~15시간", "15~30시간", "30시간+"]
+        s_30d = pd.cut(
+            X[listen30] / 3600,
+            [0, POSITIVE_HOURS, 5, 15, 30, np.inf],
+            labels=labels_30d,
+            right=False,
+        )
+        counts = s_30d.value_counts().reindex(labels_30d, fill_value=0)
+        low_30d = int(counts.reindex(["0시간 (미청취)", "5시간 미만"], fill_value=0).sum())
+        render_uniform_distribution(
+            counts,
+            f"핵심 요약: 최근 30일 총 청취 5시간 미만 {low_30d:,}명({low_30d / max(selected_count, 1):.1%}) — 구독 효용 저하군",
+        )
+    else:
+        st.info("해당 항목을 집계할 컬럼이 없습니다.")
+
+core.gap()
+# ── 3단: 조건별 예측 지표 테이블 ──
+with core.card("hyp"):
+    core.title("조건별 예측 지표", f"대상 {selected_count:,}명 내 세부 위험 조건별 규모 · 예상 이탈 인원 = 조건별 예측 확률 합계(중복 허용)")
+    if X.empty:
+        st.info("해당 조건에 포함되는 회원이 없습니다.")
+    else:
+        render_condition_table(X, probabilities.loc[X.index])

@@ -12,12 +12,13 @@ import streamlit as st
 from app.predict import load as load_final
 from common import config as C
 from common.data import load_data
+from contextlib import contextmanager
 from common.evaluate import threshold_at_recall
 
-# ── 색 ──  BRAND = KKBOX 공식 블루(#09CEF6, 로고·포인트만) / 채움색 = 막대·도넛 / 글자색 = 흰 배경 대비 4.5:1 이상 (WCAG AA)
+# ── 색 ──  BRAND = KKBOX 공식 블루(#00C8E0, 로고·포인트만) / 채움색 = 막대·도넛 / 글자색 = 흰 배경 대비 확보
 BRAND, CYAN, CYAN_L, NAVY, RED, AMBER, GREEN, GRAY = "#00C8E0", "#00C8E0", "#BFF1F7", "#10263B", "#EF4F6E", "#F5A524", "#1FA971", "#5F6F7E"
 INK = "#0E8EA0"  # 강조 글자 (시안 계열 · 흰 배경 대비 확보) / 버튼 = config.toml primaryColor #00C8E0
-INK_OF = {RED: "#C8294D", AMBER: "#9A5B00", GREEN: "#0F7A4C", CYAN: INK, BRAND: INK}
+INK_OF = {RED: "#C8294D", AMBER: "#F5A524", GREEN: "#0F7A4C", CYAN: INK, BRAND: INK}
 
 
 SOFT = {RED: "#FDEDF1", AMBER: "#FFF5E3", GREEN: "#E7F6EF", CYAN: "#E6F4FA"}    # 알림 연한 배경
@@ -92,6 +93,7 @@ CHANNEL = {"앱 푸시": ("📱", CYAN, 0), "앱 내 배너": ("🎵", GREEN, 0)
 # ── 위험도 → 혜택 ──  기대 회복 가치 = 확률 × 회복률 20% × NT$149 × 6개월 (고위험 하한 ≈ NT$57 > 쿠폰 실부담 · 중위험은 메시지만 손익분기)
 OFFER = {"고위험": "다음 결제 1개월 할인 (청취감소군은 7일 무료 감상권)", "중위험": "", "저위험": ""}
 
+
 def label(c):
     return LABEL.get(c, (c, "n"))[0]
 
@@ -165,10 +167,10 @@ def tier(D, p):
 
 @st.cache_resource(show_spinner=False)
 def prediction_population(data_name, model):
-    """전체 회원(train + test) 특성 · 이탈 확률 · 위험 등급. train = OOF 확률 (학습 데이터 재예측 시 과대평가 방지)"""
+    """예측 대상 회원(test 셋) 특성 · 이탈 확률 · 위험 등급."""
     data = _load(data_name)
-    features = pd.concat([data["X_tr"], data["X_te"]])
-    probabilities = pd.concat([data["p_oof"], data["p_te"]]).loc[features.index]
+    features = data["X_te"]
+    probabilities = data["p_te"].loc[features.index]
     tiers = pd.Series(tier(data, probabilities.to_numpy()), index=features.index)
     return features, probabilities, tiers
 
@@ -264,149 +266,90 @@ LINE, SHADOW = "#E2E8F0", "0 1px 2px rgba(16,38,59,.05)"  # 카드 · KPI 공통
 
 # ── UI 조각 ──  (카드 = 흰 박스, 같은 줄 카드는 같은 높이 / 조작 = 페이지 상단 바 / 등장·막대·도넛 애니메이션)
 CSS = f"""<style>
-.block-container {{padding-top: 0.6rem; padding-bottom: 1rem; max-width: 1440px;}}
-section.main .block-container > div > [data-testid="stVerticalBlock"] {{gap: 0.9rem !important;}}
-[data-testid="stHeader"] {{height:2.2rem; background:transparent}}
-[class*="st-key-card"], [class*="st-key-bar"] {{background:#fff; border-radius:12px; padding:1rem 1.25rem; gap:.65rem;
-  margin-bottom:0 !important; border:1px solid {LINE}; box-shadow:{SHADOW}; animation:rise .45s ease both; transition:box-shadow .2s, transform .2s}}
+header[data-testid="stHeader"] {{height: 2.2rem !important; background: transparent !important;}}
+.block-container {{padding: 0.4rem 2.1rem 10rem 2.1rem !important; max-width: 100% !important;}}
+[data-testid="stAppViewBlockContainer"] [data-testid="stVerticalBlock"],
+[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] {{gap: 1.1rem !important;}}
+[data-testid="stElementContainer"]:has(> [data-testid="stHtml"] > style:only-child),
+[data-testid="stElementContainer"]:has(> iframe[height="0"]) {{display: none !important; margin: 0 !important; padding: 0 !important;}}
+[class*="st-key-card"], [class*="st-key-bar"] {{background:#fff; border-radius:12px; padding:1rem 1.25rem; gap:.55rem !important; margin-bottom:0 !important; border:1px solid {LINE}; box-shadow:{SHADOW}; animation:rise .45s ease both; transition:box-shadow .2s, transform .2s}}
 [class*="st-key-card"]:hover {{box-shadow:0 8px 22px rgba(16,38,59,.10); transform:translateY(-2px)}}
-[class*="st-key-bar"] {{padding:1rem 1.35rem; gap:1rem}}
-.st-key-gen_btn {{margin-left:auto !important}}
-
-/* 하단 모델·데이터 영역 (바닥 고정) */
-/* 사이드바 폭 고정 (열어 둔 상태만 268px, 닫히면 완전히 접힘) */
+[class*="st-key-bar"] {{padding:.65rem 1.2rem !important; gap:.35rem !important}}
+.st-key-gen_btn {{
+    margin-left: auto !important;
+    align-self: flex-end !important;
+    width: auto !important;
+}}
+.st-key-gen_btn button {{
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+}}
 section[data-testid="stSidebar"][aria-expanded="true"],
-section[data-testid="stSidebar"][data-collapsed="false"] {{
-  width:268px !important; min-width:268px !important; max-width:268px !important;
-}}
+section[data-testid="stSidebar"][data-collapsed="false"] {{width:268px !important; min-width:268px !important; max-width:268px !important;}}
 section[data-testid="stSidebar"] {{border-right:none}}
-section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
-  padding-bottom:185px !important;  /* 하단 고정 박스(.st-key-srcbox)가 메뉴와 겹치지 않게 여백 확보 */
-}}
-
-/* 메뉴 링크 기본 & 활성 상태 (다크 캡슐 + 좌측 청록 포인트 바) */
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] {{
-  border-radius:10px; padding:6px 10px; min-height:36px; transition:background .15s ease;
-}}
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{padding-bottom:185px !important;}}
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] {{border-radius:10px; padding:6px 10px; min-height:36px; transition:background .15s ease;}}
 [data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] span {{color:#C9D6E3}}
 [data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:hover {{background:rgba(255,255,255,.06)}}
-
-/* 하단 모델·데이터 영역 (사이드바가 열려 있을 때만 바닥에 고정) */
 section[data-testid="stSidebar"][aria-expanded="true"] .st-key-srcbox,
-section[data-testid="stSidebar"][data-collapsed="false"] .st-key-srcbox {{
-  position: fixed !important;
-  bottom: 16px !important;
-  left: 16px !important;
-  width: 236px !important;
-  z-index: 999 !important;
-  background: #132234 !important;
-  border: 1px solid rgba(255,255,255,.12) !important;
-  border-radius: 10px !important;
-  padding: .7rem .75rem !important;
-  gap: 0 !important;
-}}
-
-/* 1) 위 모델 박스와 아래 '데이터 소스' 사이의 간격 (selectbox 바깥 여백으로 직접 밀어냄) */
-.st-key-srcbox [data-testid="stSelectbox"] {{
-  margin-top: 24px !important;  /* 숫자를 키우면 위 모델 박스와 더 멀어짐 */
-}}
-
-/* 2) '데이터 소스' 라벨 글씨 크기 및 여백 줄이기 */
-.st-key-srcbox [data-testid="stWidgetLabel"] p {{
-  font-size: 0.72rem !important;
-  color: #94A3B8 !important;
-  font-weight: 600 !important;
-}}
-.st-key-srcbox [data-testid="stWidgetLabel"] {{
-  margin-bottom: 4px !important;
-  min-height: 18px !important;
-}}
-
-/* 3) 'train_set.csv' 드롭다운 박스 높이 및 글씨 크기 줄이기 */
-.st-key-srcbox [data-baseweb="select"] > div {{
-  background-color: rgba(255,255,255,.05) !important;
-  border: 1px solid rgba(255,255,255,.12) !important;
-  border-radius: 8px !important;
-  min-height: 30px !important;
-  height: 30px !important;
-  font-size: 0.74rem !important;
-}}
-.st-key-srcbox [data-baseweb="select"] > div > div {{
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  font-size: 0.74rem !important;
-}}
-/* 같은 줄 카드 높이 맞춤: 열 → 세로 flex, 마지막 카드가 남은 높이를 채움 */
+section[data-testid="stSidebar"][data-collapsed="false"] .st-key-srcbox {{position: fixed !important; bottom: 16px !important; left: 16px !important; width: 236px !important; z-index: 999 !important; background: #132234 !important; border: 1px solid rgba(255,255,255,.12) !important; border-radius: 10px !important; padding: .7rem .75rem !important; gap: 0 !important;}}
+.st-key-srcbox [data-testid="stSelectbox"] {{margin-top: 24px !important;}}
+.st-key-srcbox [data-testid="stWidgetLabel"] p {{font-size: 0.72rem !important; color: #94A3B8 !important; font-weight: 600 !important;}}
+.st-key-srcbox [data-testid="stWidgetLabel"] {{margin-bottom: 4px !important; min-height: 18px !important;}}
+.st-key-srcbox [data-baseweb="select"] > div {{background-color: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.12) !important; border-radius: 8px !important; min-height: 30px !important; height: 30px !important; font-size: 0.74rem !important;}}
+.st-key-srcbox [data-baseweb="select"] > div > div {{padding-top: 0 !important; padding-bottom: 0 !important; font-size: 0.74rem !important;}}
 [data-testid="stColumn"]:has([class*="st-key-card"]) {{display:flex; flex-direction:column}}
 [data-testid="stColumn"]:has([class*="st-key-card"]) > [data-testid="stVerticalBlock"] {{flex:1 0 auto}}
 [data-testid="stLayoutWrapper"]:has(> [class*="st-key-card"]):last-child {{flex:1 0 auto}}
 [class*="st-key-card"] {{flex:1 0 auto !important}}
-/* 카드 마지막 마크다운의 음수 여백(-1rem) 제거 → 아래 여백이 위와 같게 */
-[class*="st-key-card"] > [data-testid="stElementContainer"]:last-child [data-testid="stMarkdownContainer"] {{margin-bottom:0}}
-/* 조작 바: 라벨 한 줄 · ? 아이콘 밀착 · 모든 제목 세로 기준선 동일 */
-[class*="st-key-bar"] [data-testid="stWidgetLabel"] {{
-  display: inline-flex !important;
-  flex-direction: row !important;
-  justify-content: flex-start !important;
-  align-items: center !important;
-  width: fit-content !important;
-  max-width: 100% !important;
-  height: 22px !important;
-  min-height: 22px !important;
-  max-height: 22px !important;
-  margin: 0 0 6px 0 !important;
-  padding: 0 !important;
-  gap: 4px !important;
-}}
-[class*="st-key-bar"] [data-testid="stWidgetLabel"] [data-testid="stMarkdownContainer"] {{
-  width: fit-content !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  line-height: 22px !important;
-}}
-[class*="st-key-bar"] [data-testid="stWidgetLabel"] p {{
-  white-space: nowrap !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  line-height: 22px !important;
-}}
-[class*="st-key-bar"] [data-testid="stWidgetLabel"] [data-testid="stTooltipHoverTarget"],
-[class*="st-key-bar"] [data-testid="stWidgetLabel"] [data-testid="stTooltipIcon"] {{
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 16px !important;
-  height: 16px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  flex: none !important;
-}}
-[class*="st-key-bar"] button {{min-height:40px; white-space:nowrap; border-radius:.5rem}}
-[class*="st-key-bar"] [data-testid="stButtonGroup"] div:has(> button) {{flex-wrap:nowrap}}
-[class*="st-key-bar"] [data-testid="stButtonGroup"] button {{border-radius:0}}
-[class*="st-key-bar"] [data-testid="stButtonGroup"] button:first-child {{border-radius:.5rem 0 0 .5rem}}
-[class*="st-key-bar"] [data-testid="stButtonGroup"] button:last-child {{border-radius:0 .5rem .5rem 0}}
-@keyframes rise {{from {{opacity:0; transform:translateY(10px)}} to {{opacity:1; transform:none}}}}
+[class*="st-key-card"] > [data-testid="stElementContainer"]:last-child [data-testid="stMarkdownContainer"],
+[data-testid="stMarkdownContainer"]:has(> .kpi) {{margin-bottom:0 !important}}
+[class*="st-key-bar"] {{padding: 0.68rem 1.2rem !important; gap: 0.4rem !important;}}
+html body [class*="st-key-bar"] [data-testid="stSelectbox"],
+html body [class*="st-key-bar"] [data-testid="stMultiSelect"],
+html body [class*="st-key-bar"] [data-testid="stTextInput"],
+html body [class*="st-key-bar"] [data-testid="stSegmentedControl"],
+html body [class*="st-key-bar"] [data-testid="stButtonGroup"] {{display: block !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important;}}
+html body [class*="st-key-bar"] [data-testid="stWidgetLabel"] {{display: flex !important; align-items: center !important; height: 20px !important; min-height: 20px !important; max-height: 20px !important; margin: 0 0 6px 0 !important; padding: 0 !important;}}
+html body [class*="st-key-bar"] [data-testid="stWidgetLabel"] p {{line-height: 20px !important; margin: 0 !important;}}
+html body [class*="st-key-bar"] .react-aria-ComboBox > [role="group"],
+html body [class*="st-key-bar"] [data-testid="stTextInputRootElement"],
+html body [class*="st-key-bar"] [data-baseweb="select"],
+html body [class*="st-key-bar"] [data-baseweb="select"] > div,
+html body [class*="st-key-bar"] [data-baseweb="input"],
+html body [class*="st-key-bar"] [data-baseweb="input"] > div {{box-sizing: border-box !important; min-height: 36px !important; height: 36px !important; max-height: 36px !important; padding-top: 0 !important; padding-bottom: 0 !important; margin: 0 !important; font-size: 0.84rem !important;}}
+html body [class*="st-key-bar"] .react-aria-ComboBox input,
+html body [class*="st-key-bar"] [data-testid="stTextInputRootElement"] input,
+html body [class*="st-key-bar"] [data-baseweb="input"] input {{height: 34px !important; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; margin: 0 !important; font-size: 0.84rem !important;}}
+html body [class*="st-key-bar"] .react-aria-ComboBox button {{height: 34px !important; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important;}}
+html body [class*="st-key-bar"] [data-testid="stSegmentedControl"] > div,
+html body [class*="st-key-bar"] [data-testid="stButtonGroup"] > div {{display: flex !important; flex-wrap: wrap !important; align-items: stretch !important; row-gap: 6px !important; min-height: 36px !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important;}}
+html body [class*="st-key-bar"] [data-testid="stSegmentedControl"] button,
+html body [class*="st-key-bar"] [data-testid="stButtonGroup"] button {{box-sizing: border-box !important; height: 36px !important; min-height: 36px !important; max-height: 36px !important; padding-top: 0 !important; padding-bottom: 0 !important; margin: 0 !important; border-width: 1px !important; font-size: 0.84rem !important;}}
+html body [class*="st-key-bar"] [data-testid="stSegmentedControl"] p,
+html body [class*="st-key-bar"] [data-testid="stButtonGroup"] p {{line-height: 1 !important; margin: 0 !important;}}
+html body [class*="st-key-bar"] button[kind="secondary"],
+html body [class*="st-key-bar"] button[kind="primary"],
+html body [class*="st-key-bar"] [data-testid="stDownloadButton"] button {{box-sizing: border-box !important; min-height: 36px !important; height: 36px !important; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 0.84rem !important;}}@keyframes rise {{from {{opacity:0; transform:translateY(10px)}} to {{opacity:1; transform:none}}}}
 @keyframes grow {{from {{width:0}}}}
 @property --p {{syntax:'<number>'; inherits:false; initial-value:0}}
 @keyframes ring {{from {{--p:0}}}}
 .crumb {{color:{GRAY}; font-size:.85rem; margin-bottom:0}}
-/* 메뉴 하위 탭 · 사이드바 활성 메뉴 */
 .st-key-subnav {{gap:.3rem; border-bottom:1px solid #DCEAF2; margin:0 0 .3rem}}
 [class*="st-key-subnav_"] a {{border-radius:6px 6px 0 0; padding:.2rem .7rem}}
 [class*="st-key-subnav_on"] a {{box-shadow:inset 0 -3px 0 {CYAN}; background:{SOFT[CYAN]}}}
 [class*="st-key-subnav_on"] a span {{color:{INK}; font-weight:700}}
-.st-key-nav_on a {{
-  background:rgba(255,255,255,.09) !important;
-  border-left:3.5px solid {CYAN} !important;
-  border-radius:10px !important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
-}}
+.st-key-nav_on a {{background:rgba(255,255,255,.09) !important; border-left:3.5px solid {CYAN} !important; border-radius:10px !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.05);}}
 .st-key-nav_on a span, .st-key-nav_on a p {{color:#fff !important; font-weight:700 !important}}
-.h1 {{font-size:1.6rem; font-weight:800; color:{NAVY}; line-height:1.25}}
-.sub {{color:#4A5A6A; font-size:.9rem; margin:0 0 .6rem}}
-.kpi {{background:#fff; border-radius:12px; padding:1rem 1.3rem; border:1px solid {LINE}; box-shadow:{SHADOW}; min-height:128px;
-  animation:rise .45s ease both; transition:box-shadow .2s, transform .2s}}
+.h1 {{font-size:1.6rem; font-weight:800; color:{NAVY}; line-height:1.25; margin:0.15rem 0 0.2rem 0}}
+.sub {{color:#4A5A6A; font-size:.9rem; margin:0 0 0.7rem 0}}
+.kpi {{background:#fff; border-radius:12px; padding:1rem 1.3rem; border:1px solid {LINE}; box-shadow:{SHADOW}; min-height:128px; animation:rise .45s ease both; transition:box-shadow .2s, transform .2s}}
 .kpi:hover {{box-shadow:0 8px 22px rgba(16,38,59,.10); transform:translateY(-2px)}}
 .kpi .l {{color:#4A5A6A; font-size:.88rem}} .kpi .v {{font-size:2rem; font-weight:800; margin:.15rem 0}} .kpi .s {{color:{GRAY}; font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}}
 .ttl {{font-weight:700; font-size:1.08rem; color:{NAVY}; margin-bottom:.5rem}} .ttl small {{color:{GRAY}; font-weight:400; margin-left:.4rem; font-size:.85rem}}
@@ -417,9 +360,7 @@ section[data-testid="stSidebar"][data-collapsed="false"] .st-key-srcbox {{
 .fill {{position:absolute; left:0; top:0; height:9px; border-radius:6px; animation:grow .8s ease-out both}}
 .hbar {{height:18px; border-radius:5px; animation:grow .8s ease-out both}}
 .tick {{position:absolute; top:-4px; width:4px; height:17px; border-radius:2px; background:{CYAN}}}
-/* 알림: 연한 배경 + 얇은 테두리 + 왼쪽 굵은 색 띠 */
-.alert, .note, .warn {{border-radius:8px; padding:.75rem 1rem; font-size:.9rem; margin:.6rem 0 .5rem; border:1px solid;
-  border-left-width:4px; color:{NAVY}; line-height:1.6}}
+.alert, .note, .warn {{border-radius:8px; padding:.75rem 1rem; font-size:.9rem; margin:.6rem 0 .5rem; border:1px solid; border-left-width:4px; color:{NAVY}; line-height:1.6}}
 .alert b.t {{display:block; margin-bottom:.1rem}}
 .note {{background:{SOFT[CYAN]}; border-color:{BORDER[CYAN]}; border-left-color:{CYAN}}}
 .warn {{background:{SOFT[AMBER]}; border-color:{BORDER[AMBER]}; border-left-color:{AMBER}}}
@@ -429,12 +370,9 @@ section[data-testid="stSidebar"][data-collapsed="false"] .st-key-srcbox {{
 .tbl {{width:100%; border-collapse:collapse; font-size:.88rem}} .tbl th {{color:{GRAY}; font-weight:500; text-align:left; padding:.35rem .4rem; border:none; border-bottom:1px solid #E3ECF2}}
 .tbl td {{padding:.5rem .4rem; border:none; border-bottom:1px solid #EEF2F5; vertical-align:top}}
 .pill {{display:inline-block; min-width:64px; text-align:center; padding:.2rem .5rem; border-radius:999px; font-weight:700; font-size:.82rem}}
-.donut {{width:150px; height:150px; flex:none; border-radius:50%; display:flex; align-items:center; justify-content:center;
-  background:conic-gradient(var(--c) calc(var(--p) * 1%), #E6EEF3 0); animation:ring 1s ease-out both}}
-.donut .hole {{width:112px; height:112px; border-radius:50%; background:#fff; display:flex; align-items:center; justify-content:center;
-  font-size:2rem; font-weight:800; color:{NAVY}}}
-.brand {{display:flex; align-items:center; gap:.6rem}} .brand .ic {{width:38px; height:38px; border-radius:8px; color:#fff; font-size:1.3rem;
- display:flex; align-items:center; justify-content:center; background:{BRAND}; color:{NAVY}}}
+.donut {{width:150px; height:150px; flex:none; border-radius:50%; display:flex; align-items:center; justify-content:center; background:conic-gradient(var(--c) calc(var(--p) * 1%), #E6EEF3 0); animation:ring 1s ease-out both}}
+.donut .hole {{width:112px; height:112px; border-radius:50%; background:#fff; display:flex; align-items:center; justify-content:center; font-size:2rem; font-weight:800; color:{NAVY}}}
+.brand {{display:flex; align-items:center; gap:.6rem}} .brand .ic {{width:38px; height:38px; border-radius:8px; color:#fff; font-size:1.3rem; display:flex; align-items:center; justify-content:center; background:{BRAND}; color:{NAVY}}}
 .nav-h {{color:#7F93A8; font-size:.7rem; font-weight:700; margin:.85rem 0 .25rem .3rem; padding-top:.75rem; border-top:1px solid rgba(255,255,255,.08); letter-spacing:.08em}}
 .brand .t {{font-weight:700; font-size:18px; line-height:1.2; color:#FFFFFF}}
 .brand .t small {{display:block; color:#94A3B8; font-weight:400; font-size:10.5px; white-space:nowrap}}
@@ -475,7 +413,7 @@ def top(crumb, tag=""):
     """페이지 맨 위: 태그 · 메뉴 위치 · 같은 메뉴 페이지 탭"""
     num, menu, pages = MENU_OF[crumb]
     st.markdown(f'<span class="badge" style="float:right;background:{"#E3F5FC" if tag else "transparent"};color:{INK}">'
-                f'{tag or "&nbsp;"}</span><div class="crumb">{num} {menu} / {crumb}</div>', unsafe_allow_html=True)
+                f'{tag or " "}</span><div class="crumb">{num} {menu} / {crumb}</div>', unsafe_allow_html=True)
     if len(pages) > 1:  # 같은 메뉴의 페이지 = 탭처럼 표시
         P = st.session_state["pages"]
         with st.container(key="subnav", horizontal=True, width=190 * len(pages)):
@@ -502,15 +440,26 @@ def card(key):
     return st.container(key=f"card_{key}", border=False)
 
 
-def controls(key, text="⚙️ 조건 설정", sub=""):
-    """페이지 상단 조작 바 (제목 + 설명 한 줄)"""
-    c = st.container(key=f"bar_{key}", border=False)
-    c.markdown(f'<div class="bar-t" style="margin-bottom:.15rem">{text}</div>' + (f'<div style="color:{GRAY};font-size:.82rem;margin-bottom:.55rem">{sub}</div>' if sub else ""),
-               unsafe_allow_html=True)
-    return c
+@contextmanager
+def controls(key, title="", desc=""):
+    with st.container(key=f"bar_{key}", border=True):
+        if title:
+            st.markdown(
+                f'<div style="font-size:0.9rem;font-weight:700;color:#0284C7;'
+                f'letter-spacing:-.01em;margin-bottom:{".15rem" if desc else "-.25rem"}">{title}</div>',
+                unsafe_allow_html=True,
+            )
+        if desc:
+            st.markdown(
+                f'<div style="font-size:.77rem;color:#64748B;margin-bottom:.35rem">{desc}</div>',
+                unsafe_allow_html=True,
+            )
+        yield
 
 def gap():
     pass
+
+
 def title(text, small=""):
     st.markdown(f'<div class="ttl">{text}<small>{small}</small></div>', unsafe_allow_html=True)
 
@@ -544,7 +493,7 @@ def legend(*items):
 
 
 def tier_color(t):
-    return {"고위험": RED, "중위험": AMBER, "저위험": GREEN}[t]
+    return {"고위험": RED, "중위험": AMBER, "저위험": GRAY}[t]
 
 
 def donut(p, color):

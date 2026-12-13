@@ -35,7 +35,11 @@ _icon_b64 = base64.b64encode(ICON_PATH.read_bytes()).decode() if ICON_PATH.exist
 MENU_ICON = {"01": ":material/dashboard:", "02": ":material/insights:", "03": ":material/group:",
              "04": ":material/campaign:", "05": ":material/model_training:"}
 
-# ── 사이드바: 브랜드 · 메뉴 (메뉴 = 첫 페이지로 이동, 하위 페이지는 각 페이지 상단 탭) ──
+# ── 선택한 데이터·모델 먼저 로드 (사이드바 깜빡임 방지) ──
+D = core.get()
+r = D["report"]["test"]
+
+# ── 사이드바: 브랜드 · 메뉴 ──
 with st.sidebar:
     st.markdown(f"""
     <div style="display:flex; align-items:center; gap:12px; margin-top:-33px; padding:0 2px 14px 2px;">
@@ -54,43 +58,38 @@ with st.sidebar:
 
     src = st.container(key="srcbox")
     with src:
-        model_info_box = st.empty()  # 최종 모델 카드 (위)
-        opts = core.datasets()  # 최종 모델이 있는 데이터만 (results/{데이터}/3_final/)
+        st.markdown(f"""
+        <div style="
+            padding: 8px 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            font-size: 0.76rem;
+            line-height: 1.4;
+        ">
+            <div style="display:flex; align-items:center; gap:6px; margin-bottom:5px;">
+                <span style="width:7px; height:7px; border-radius:50%; background:#00C8E0; flex-shrink:0;"></span>
+                <span style="color:#F8FAFC; font-weight:700; font-family:monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{D['name']}</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; color:#94A3B8; border-top:1px solid rgba(255,255,255,0.06); padding-top:4px;">
+                <span>예측 대상</span>
+                <span style="color:#E2E8F0; font-weight:600;">{len(D['X_te']):,}명</span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:4px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.06);">
+                <div>
+                    <div style="font-size:0.67rem; color:#64748B;">test PR-AUC</div>
+                    <div style="color:#00C8E0; font-weight:700; font-size:0.8rem;">{r['pr_auc']:.3f}</div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="font-size:0.67rem; color:#64748B;">test Recall</div>
+                    <div style="color:#E2E8F0; font-weight:700; font-size:0.8rem;">{r['recall']:.2f}</div>
+                </div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+        opts = core.datasets()
         if opts:
             st.selectbox("데이터 소스", opts, key="data", help="바꾸면 모든 페이지가 그 데이터의 최종 모델로 바뀜")
 
-# ── 선택한 페이지 실행 (페이지별 입력은 사이드바 메뉴 아래에 붙음) ──
-D = core.get()
+# ── 선택한 페이지 실행 ──
 pg.run()
-
-# ── 사이드바 하단: 최종 모델 요약 카드 (데이터 소스 위쪽 자리) ──
-r = D["report"]["test"]
-model_info_box.markdown(f"""
-<div style="
-    padding: 8px 10px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    font-size: 0.76rem;
-    line-height: 1.4;
-">
-    <div style="display:flex; align-items:center; gap:6px; margin-bottom:5px;">
-        <span style="width:7px; height:7px; border-radius:50%; background:#00C8E0; flex-shrink:0;"></span>
-        <span style="color:#F8FAFC; font-weight:700; font-family:monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{D['name']}</span>
-    </div>
-    <div style="display:flex; justify-content:space-between; color:#94A3B8; border-top:1px solid rgba(255,255,255,0.06); padding-top:4px;">
-        <span>전체 회원</span>
-        <span style="color:#E2E8F0; font-weight:600;">{len(D['X_tr']) + len(D['X_te']):,}명</span>
-    </div>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:4px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.06);">
-        <div>
-            <div style="font-size:0.67rem; color:#64748B;">test PR-AUC</div>
-            <div style="color:#00C8E0; font-weight:700; font-size:0.8rem;">{r['pr_auc']:.3f}</div>
-        </div>
-        <div style="text-align:right;">
-            <div style="font-size:0.67rem; color:#64748B;">test Recall</div>
-            <div style="color:#E2E8F0; font-weight:700; font-size:0.8rem;">{r['recall']:.2f}</div>
-        </div>
-    </div>
-</div>
-""", unsafe_allow_html=True)

@@ -107,7 +107,7 @@ SYSTEM = """당신은 음악 스트리밍 서비스 KKBOX의 CRM 카피라이터
 
 
 def _claude(ctx, seed):
-    import anthropic  # 선택 패키지
+    import anthropic# type: ignore  # 선택 패키지
     facts = "\n".join(f"- {f}" for f in ctx["facts"])
     prompt = (f"대상: {ctx['tier']} 회원 {ctx['n']:,}명\n주요 이탈 요인(모델 예측 기여 1순위): {ctx['cause_name']}\n"
               f"권장 대응 전략: {ctx['action']}\n그룹 이용 특성 (유지 회원 평균 대비):\n{facts}\n"
