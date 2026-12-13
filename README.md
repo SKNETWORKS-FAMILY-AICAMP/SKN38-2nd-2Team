@@ -260,7 +260,7 @@ SKN38-2nd-2Team/
 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="https://github.com/yejun-kim-dev.png" width="100" height="100">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="https://github.com/g3gogogo.png" width="100" height="100">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="https://github.com/aristotle1160.png" width="100" height="100">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="https://github.com/github.png" width="100" height="100">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="https://github.com/airnsie-sudo.png" width="100" height="100">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; |
 |:---:|:---:|:---:|:---:|:---:|
 | **김예준** | **노지훈** | **이승화** | **이현지** | **한기현** |
-| [@yejun-kim-dev](https://github.com/yejun-kim-dev) | [@g3gogogo](https://github.com/g3gogogo) | [@aristotle1160](https://github.com/aristotle1160) | GitHub 등록 예정 | [@airnsie-sudo](https://github.com/airnsie-sudo) |
+| [@yejun-kim-dev](https://github.com/yejun-kim-dev) | [@g3gogogo](https://github.com/g3gogogo) | [@aristotle1160](https://github.com/aristotle1160) | [@ira1234847](https://github.com/ira1234847) | [@airnsie-sudo](https://github.com/airnsie-sudo) |
 | **PM · 모델 · 앱** | **데이터 · 모델링** | **서비스 · 전략** | **전처리 보조 · 문서** | **모델 · 결과서** |
 | PM · 파이프라인 설계<br>XGB·RF 구축 및 모델 비교<br>하이퍼파라미터 튜닝·선정<br>SHAP 분석·Streamlit 배포 | 데이터 전처리·층화 추출<br>EDA · 파생변수 설계<br>LGBM·CatBoost 튜닝<br>최종 발표 | 리텐션 전략 수립<br>대시보드 기획·연동<br>발표 자료 구성<br>  | 데이터 전처리 보조<br>데이터 전처리 결과서<br>발표 자료(PPT) 제작<br>  | 로지스틱 회귀 구축<br>임계값별 성능 분석<br>인공지능 학습 결과서<br>  |
 
