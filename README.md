@@ -21,43 +21,48 @@
 
 ## 1. 프로젝트 개요
 
-### 배경
-구독 서비스는 신규 고객 확보보다 기존 고객 유지 비용이 낮음. 떠날 회원을 미리 알면 쿠폰 · 안내로 붙잡을 수 있음.
+### 배경 및 이탈 정의
+구독형 음악 스트리밍 서비스 **KKBox**가 공개한 실제 구독 데이터(회원 99만 명 · 결제 2,100만 건 · 청취 로그 4억 행, 약 30GB)를 기반으로, 대용량 처리 및 층화 표본(100,000명) 설계를 거쳐 다음 달 이탈 회원을 사전에 예측합니다.
 
-- **데이터 선정**: KKBox(대만 최대 음원 스트리밍)가 Kaggle에 공개한 실제 구독 데이터. 결제 · 청취 · 회원 정보가 모두 있어 행동 기반 분석 가능
-- **정답 기준**: 이탈 정의가 공식 라벨 코드(`WSDMChurnLabeller.scala`)로 공개되어 재현 가능
-- **규모**: 회원 99만 명 · 결제 2,100만 건 · 청취 기록 4억 행(30GB) → 대용량 처리와 표본 설계 필요
-
-### 이탈 정의
-**이탈 = 구독 만료 후 30일 안에 유효한 갱신 결제가 없음.** 단순 미접속이나 해지 요청과 다름.
-
-- `is_churn = 1`: 2017년 2월 만료 후 30일 안에 재구독하지 않음 — 6,597명 (6.6%)
-- `is_churn = 0`: 30일 안에 재구독 — 93,403명 (93.4%)
+* **이탈 정의 (`WSDMChurnLabeller.scala` 기준):** 구독 만료 후 30일 이내에 유효한 갱신 결제가 없는 경우(단순 미접속·해지 신청과 구분)
+  * `is_churn = 1` (이탈): 2017년 2월 만료 후 30일 내 미갱신 — **6,597명 (6.6%)**
+  * `is_churn = 0` (유지): 30일 내 재구독 완료 — **93,403명 (93.4%)**
 
 ### 목표 · KPI
-**이탈자를 최대한 잡되, 모델이 무작위보다 나은 범위까지만 연락함** [4]. 근거: [4-3. 임계값 선정 · 위험 등급](#4-3-임계값-선정--위험-등급)
+이탈자를 최대한 포착하되, 모델이 무작위 추출보다 유의미하게 높은 효율을 내는 구간까지만 리텐션 비용을 집행합니다.
 
-| 구분 | 지표 | 목표 | 근거 |
+| 구분 | 핵심 지표 | 목표 기준 | 선정 근거 |
 |---|---|---|---|
-| 모델 | Recall | 0.75 이상 | 놓친 이탈자(매출 손실) 최소화 |
-| 모델 | Precision | Recall 0.75에서 최대 | 쿠폰 · 연락 낭비 최소화 |
-| 모델 선정 | PR-AUC | 최고 | 이탈 6.6% 불균형 데이터에 적합 [2] |
-| 외부 비교 | Log Loss | 최저 | Kaggle 공식 지표 |
-| 비즈니스 | Top-decile lift | 최대 | 상위 10%에 연락할 때 무작위 대비 이탈자 포착 배수 [3] |
-| 비즈니스 | 예상 순이익 | 양수 | 회복 매출 − 캠페인 비용 [4] |
+| **모델 탐지** | Recall / Precision | Recall ≥ 0.75에서 Precision 최대화 | 이탈자 매출 손실 방어 및 쿠폰 낭비 최소화 |
+| **모델 선정** | PR-AUC | 비교 모델 중 최고치 | 6.6% 극심한 불균형 데이터 평가에 적합 |
+| **비즈니스** | Top-decile Lift / 예상 순이익 | 상위 10% 포착 배수 극대화 / 순이익 > 0 | 캠페인 비용 대비 실질 방어 매출 검증 |
 
-### 주요 기능
-- **이탈 위험 예측**: 회원별 이탈 확률 → 고 · 중 · 저위험 등급
-- **원인 설명**: SHAP으로 회원마다 확률을 올린 요인 상위 3개 표시
-- **What-if 진단**: 청취량 · 요금제를 바꿨을 때 위험도 재예측
-- **리텐션 메시지**: 원인별 대응 메시지 초안 생성 (Claude API, 미연결 시 규칙 템플릿)
-- **캠페인 예산**: 비용 · 회복률 가정으로 대상 인원과 예상 순이익 계산
+### 핵심 기능 요약
+
+| 1. 위험 탐지 | 2. 원인 · 시나리오 진단 | 3. 리텐션 실행 |
+|:---|:---|:---|
+| 회원별 이탈 확률 예측 및<br>**고 · 중 · 저위험** 등급 분류 | **SHAP** 이탈 요인 Top 3 분석 및<br>청취·요금제 **What-if** 시뮬레이션 | **Claude API** 맞춤 대응 메시지 생성 및<br>캠페인 예산 · 예상 순이익 산출 |
 
 ---
 
 ## 2. 시스템 구성
 
 <img src="docs/images/architecture.png" width="100%" alt="StayTune 분석 파이프라인">
+
+### 폴더 구조
+
+```text
+SKN38-2nd-2Team/
+├── data/                # 원본 테이블 병합 · 누수 차단 기준일 집계 · 22개 파생변수 생성
+├── common/              # 공통 기준 (데이터 분할 · CV · 평가 지표 · Google Drive 자동 로드)
+├── models/              # 5종 모델 정의 및 튜닝 (logreg · rf · xgb · lgbm · cat)
+├── analysis/            # 모델 비교 · 최종 선정 · SHAP 산출 · Kaggle 제출
+├── results/train_set/   # 모델별 평가 점수 · 비교표 · 최종 CatBoost 모델 · SHAP 결과물
+├── reports/             # EDA · 데이터 누수 점검 · 임계값 평가 분석 노트북
+├── app/                 # Streamlit 웹 대시보드 (5개 화면 UI 및 리텐션 시뮬레이터)
+├── archive/             # 기준일 수정 전(누수 수정 전) 실험 결과 아카이브
+└── docs/                # 결과서 및 README 이미지 리소스
+```
 
 ### 기술 스택
 
@@ -202,38 +207,36 @@
 
 ## 6. 실행 방법
 
-```bash
-git clone https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN38-2nd-2Team.git
-cd SKN38-2nd-2Team
-python3 -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt                         # Python 3.10 ~ 3.12
-```
-
-1. **데이터 준비 (택 1)**:
-   - 팀 공유 Google Drive `data/` 폴더의 `train_set.csv`를 로컬 `data/` 폴더에 저장
-   - 또는 환경 변수 · `.streamlit/secrets.toml`에 `DATA_URL` 설정 시 앱 실행 중 자동 다운로드 (`common/data.py`)
-2. **앱 실행**: `python -m streamlit run app/app.py`
+배포된 웹 대시보드는 별도 설치 없이 [https://staytune.streamlit.app](https://staytune.streamlit.app)에서 바로 이용할 수 있습니다.
 
 <details>
-<summary><b>폴더 구조 · 모델 학습 명령</b></summary>
-
+<summary><b>로컬 환경 실행 및 모델 학습 가이드</b></summary>
 <br>
 
-```
-SKN38-2nd-2Team/
-├── data/                변수 생성 코드 (데이터 파일은 공유 드라이브)
-├── common/              팀 공통 기준 (분할 · CV · 지표 · 자동 데이터 다운로드)
-├── models/              모델 정의 (logreg · rf · xgb · lgbm · cat)
-├── reports/             분석 노트북 모음 (EDA · 누수 점검 · 평가)
-├── analysis/            비교 · 최종 선정 · SHAP · Kaggle 제출
-├── results/train_set/   점수 · 비교표 · 최종 모델 · SHAP
-├── archive/             누수 수정 전 결과 기록
-├── app/                 Streamlit 대시보드 앱
-└── docs/                결과서 · 이미지 리소스
-```
+1. **저장소 클론 및 패키지 설치**
+   ```bash
+   git clone [https://github.com/yejun-kim-dev/SKN38-2nd-2Team.git](https://github.com/yejun-kim-dev/SKN38-2nd-2Team.git)
+   cd SKN38-2nd-2Team
+   python -m venv .venv
+   source .venv/bin/activate  # Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
 
-- 모델 학습: `python models/{logreg|rf|xgb|lgbm|cat}.py`
-- 모델 비교 · 최종 선정: `python analysis/compare.py` → `python analysis/final.py --model cat`
+2. **데이터 준비 (택 1)**
+   - 팀 공유 Google Drive `data/` 폴더의 `train_set.csv`를 로컬 `data/` 폴더에 저장
+   - 또는 환경 변수 · `.streamlit/secrets.toml`에 `DATA_URL` 설정 시 앱 실행 중 자동 다운로드 (`common/data.py`)
+
+3. **대시보드 실행**
+   ```bash
+   python -m streamlit run app/app.py
+   ```
+
+4. **모델 학습 및 평가 (선택)**
+   ```bash
+   python models/cat.py                  # 개별 모델 학습 (logreg | rf | xgb | lgbm | cat)
+   python analysis/compare.py            # 5종 모델 성능 비교
+   python analysis/final.py --model cat  # 최종 모델 선정 및 SHAP 산출
+   ```
 
 </details>
 
@@ -251,20 +254,19 @@ SKN38-2nd-2Team/
 
 ## 8. 팀 소개
 
-| <img src="https://github.com/yejun-kim-dev.png" width="90"> | <img src="https://github.com/airnsie-sudo.png" width="90"> | <img src="https://github.com/g3gogogo.png" width="90"> | <img src="https://github.com/github.png" width="90"> | <img src="https://github.com/aristotle1160.png" width="90"> |
+| <img src="https://github.com/yejun-kim-dev.png" width="90"> | <img src="https://github.com/g3gogogo.png" width="90"> | <img src="https://github.com/aristotle1160.png" width="90"> | <img src="https://github.com/github.png" width="90"> | <img src="https://github.com/airnsie-sudo.png" width="90"> |
 |:---:|:---:|:---:|:---:|:---:|
-| **김예준** | **한기현** | **노지훈** | **이현지** | **이승화** |
-| [@yejun-kim-dev](https://github.com/yejun-kim-dev) | [@airnsie-sudo](https://github.com/airnsie-sudo) | [@g3gogogo](https://github.com/g3gogogo) | GitHub 등록 예정 | [@aristotle1160](https://github.com/aristotle1160) |
-| PM · 모델 통합 | 모델링 · 학습 결과서 | 데이터 · 모델링 | 전처리 · EDA | 앱 · 발표 |
-| XGBoost · 랜덤 포레스트<br>모델 비교 · 최종 선정<br>Kaggle 제출 | 로지스틱 회귀<br>인공지능 학습 결과서 | 데이터 수집 · 전처리 · EDA<br>LightGBM · CatBoost | 전처리 · EDA 보조<br>데이터 전처리 결과서 | Streamlit 설계 · 개발<br>UI/UX · 발표 자료 |
+| **김예준** | **노지훈** | **이승화** | **이현지** | **한기현** |
+| [@yejun-kim-dev](https://github.com/yejun-kim-dev) | [@g3gogogo](https://github.com/g3gogogo) | [@aristotle1160](https://github.com/aristotle1160) | GitHub 등록 예정 | [@airnsie-sudo](https://github.com/airnsie-sudo) |
+| **PM · 모델 · 앱** | **데이터 · 모델링** | **서비스 · 전략** | **전처리 보조 · 문서** | **모델 · 결과서** |
+| PM · 파이프라인 설계<br>XGB·RF 모델·비교<br>이탈 요인 분석(SHAP)<br>Streamlit 개발·배포 | 데이터 전처리·층화 추출<br>EDA · 파생변수 설계<br>LGBM·CatBoost 튜닝<br>최종 발표 | 리텐션 전략 수립<br>대시보드 기획·연동<br>발표 자료 구성<br>  | 데이터 전처리 보조<br>데이터 전처리 결과서<br>발표 자료(PPT) 제작<br>  | 로지스틱 회귀 구축<br>임계값별 성능 분석<br>인공지능 학습 결과서<br>  |
 
 ---
 
 ## 9. 참고 문헌
 
 <details>
-<summary><b>근거 문헌 10편</b></summary>
-
+<summary><b>본문 인용 문헌 목록 보기 (10편)</b></summary>
 <br>
 
 1. Chapman, P. et al. (2000). *CRISP-DM 1.0: Step-by-step data mining guide*. SPSS. — 분석 프로세스 구성
