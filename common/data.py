@@ -6,18 +6,39 @@ load_data(dry) → X_train, X_test, y_train, y_test
 - 제외: 숫자 아닌 열 · 상수 열 · 중복 열 / LEAK_COLS 포함 시 중단
 """
 import hashlib
+import os
+from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from common import config as C
 
 
+def ensure_feature_file() -> Path:
+    f = Path(C.FEATURE_FILE)
+    if f.exists():
+        return f
+    f.parent.mkdir(parents=True, exist_ok=True)
+    data_url = os.getenv("DATA_URL")
+    if not data_url:
+        try:
+            import streamlit as st
+            data_url = st.secrets.get("DATA_URL")
+        except Exception:
+            data_url = None
+    if data_url:
+        import gdown
+        gdown.download(data_url, str(f), quiet=True, fuzzy=True)
+    return f
+
+
 def feature_version():
-    return f"{C.FEATURE_FILE.stem}@{hashlib.md5(C.FEATURE_FILE.read_bytes()).hexdigest()[:8]}"
+    f = ensure_feature_file()
+    return f"{f.stem}@{hashlib.md5(f.read_bytes()).hexdigest()[:8]}"
 
 
 def read_features():
-    f = C.FEATURE_FILE
+    f = ensure_feature_file()
     df = pd.read_parquet(f) if f.suffix == ".parquet" else pd.read_csv(f)
     if C.ID_COL in df:
         df = df.set_index(C.ID_COL)
