@@ -28,11 +28,10 @@ def ensure_feature_file() -> Path:
             data_url = None
     if data_url:
         import gdown
-        # URL에 'id='가 있으면 ID만 추출, 아니면 전체 문자열을 ID로 사용
-        file_id = data_url.split("id=")[-1].split("&")[0].strip() if "id=" in data_url else data_url.strip()
-        gdown.download(id=file_id, output=str(f), quiet=True)
+        raw = str(data_url).strip().strip('"').strip("'")
+        file_id = raw.split("id=")[-1].split("&")[0].strip() if "id=" in raw else raw
+        gdown.download(id=file_id, output=str(f), quiet=False)
     return f
-
 
 def feature_version():
     f = ensure_feature_file()
