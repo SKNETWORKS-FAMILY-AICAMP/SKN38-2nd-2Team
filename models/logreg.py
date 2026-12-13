@@ -19,10 +19,15 @@ NAME = "logreg"
 DROP = []  # 제외할 변수 (변수 선택 실험, 예: ["tx_cnt"])
 BASE = {"C": 0.1, "penalty": "l1", "solver": "liblinear", "class_weight": None}
 
-
 def space(t):
-    return {"C": t.suggest_float("C", 1e-3, 10, log=True),
-            "class_weight": t.suggest_categorical("class_weight", [None, "balanced"])}
+    return {
+        "C": t.suggest_float("C", 0.0001, 100, log=True),
+        "penalty": t.suggest_categorical("penalty", ["l1", "l2"]),
+        "solver": "liblinear",
+        "class_weight": t.suggest_categorical(
+            "class_weight", [None, "balanced"]
+        )
+    }
 
 
 def make_model(p):
