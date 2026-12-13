@@ -1,6 +1,5 @@
-"""캠페인 예산: 위험 높은 순 상위 몇 %에게 보낼지 · 1명당 비용 · 돌아오는 비율 · 월 요금 → 대상 수 · 적중률 · 커버율 · 예상 순이익 (test 회원 기준)
-순이익 = 대상 중 실제 이탈 예정자 × 돌아오는 비율 × 월 요금 × 유지 개월 − 대상 수 × 1명당 비용   (돌아오는 비율·유지 개월은 A/B 전 가정값)
-대응 수단별 추천 범위 = 그 비용에서 순이익이 가장 큰 상위 %
+"""캠페인 예산: 위험 높은 순 상위 몇 %에게 보낼지 · 1명당 비용 · 돌아오는 비율 · 월 요금 → 대상 수 · 적중률 · 커버율 · 예상 순이익
+순이익 = 대상 중 실제 이탈 예정자 × 돌아오는 비율 × 월 요금 × 유지 개월 − 대상 수 × 1명당 비용
 """
 import altair as alt
 import numpy as np
@@ -12,29 +11,32 @@ D = core.get()
 y_all, p_all = D["y_te"], D["p_te"]
 T_all = pd.Series(core.tier(D, p_all.values), index=p_all.index)
 SCOPE = {"전체": ("고위험", "중위험", "저위험"), "고·중위험": ("고위험", "중위험"), "고위험": ("고위험",), "중위험": ("중위험",)}
-paid = core.col(D["X_te"], "last_paid")  # 월 요금: 마지막 결제액 또는 하루 요금 × 30
+paid = core.col(D["X_te"], "last_paid")
 fee0 = (float(D["X_te"][paid].median()) if paid else
         float(D["X_te"]["daily_plan_price"].median() * 30) if "daily_plan_price" in D["X_te"] else 149.0)
-
 
 if "camp_rec" not in st.session_state:
     st.session_state["camp_rec"] = 20
 
-# ── 상단 헤더 + [이 조건으로 액션 생성] 연동 버튼 ──
-h1, h2 = st.columns([4, 1.25], vertical_alignment="bottom")
+# ── 상단 헤더 + [조건 적용하기] 연동 버튼 (잘림 방지 비율 조정) ──
+h1, h2 = st.columns([3.4, 1.35], vertical_alignment="bottom")
 with h1:
-    core.header("캠페인 예산", "캠페인 범위 · 예산 시뮬레이션", "발송 범위 · 1명당 비용 · 회복률(가정) → 예상 순이익")
+    core.header(
+        "캠페인 예산",
+        "캠페인 범위 · 예산 시뮬레이션",
+        "발송 대상 범위 · 1인당 투입 비용 기준 예상 순이익 시뮬레이션",
+    )
 
-with core.controls("camp", "캠페인 조건"):
+with core.controls("cmp_bud", "예산 · 목표 설정"):
     scope = st.segmented_control("대상 위험도", list(SCOPE), default="전체") or "전체"
     m = T_all.isin(SCOPE[scope])
     y, p = y_all[m], p_all[m]
     if p.empty:
         st.info(f"{scope} 회원 없음")
         st.stop()
-    order = np.argsort(-p.values)  # 위험 높은 순 누적: k명에게 보내면 그중 실제 이탈자 수 = hit[k-1]
+    order = np.argsort(-p.values)
     hit = np.cumsum(y.values[order])
-    N, NY = len(p), int(y_all.sum())  # 커버율 분모 = test 전체 이탈자
+    N, NY = len(p), int(y_all.sum())
     mid_pct = float(np.clip(round((p >= D["mid"]).mean() * 100), 1, 100))
     b = st.columns([1.4, 1.1, 1.4, 1, 1.1], vertical_alignment="bottom")
     pct = b[0].slider(
@@ -60,7 +62,7 @@ with core.controls("camp", "캠페인 조건"):
     rec_pct = b[2].slider(
         "예상 회복률 (%)", 0, 100, 20, 5, format="%d%%",
         help=(
-            "**캠페인 반응 후 구독 유지 비율 (A/B 실측 전 가정치)**\n\n"
+            "**캠페인 반응 후 구독 유지 비율 (실측 전 가정치)**\n\n"
             "- **보수적 (15%):** 혜택 없는 단순 리마인드\n"
             "- **기본값 (20%):** 리텐션 액션 기대 가치 산출 기준\n"
             "- **낙관적 (30%):** 1개월 할인 쿠폰 등 유료 혜택 결합 시"
@@ -83,6 +85,8 @@ with core.controls("camp", "캠페인 조건"):
             "- **길게 설정:** 회원 1명당 예상 순이익↑"
         ),
     )
+
+
 def sim(k, cost=cost):
     """상위 k명에게 보낼 때 → (대상, 적중률, 커버율, 순이익)"""
     k = min(max(int(k), 1), N)
@@ -95,7 +99,7 @@ money = lambda v: (f"{'+' if v >= 0 else '−'}NT${abs(v) / 1e6:.2f}M" if abs(v)
 money_full = lambda v: f"{'+' if v >= 0 else '−'}NT${abs(v):,.0f}"
 
 with h2:
-    if st.button("이 조건으로 액션 생성 →", type="primary", use_container_width=True):
+    if st.button("조건 적용하기", type="primary", icon=":material/bolt:", width="stretch"):
         st.session_state["camp_preset"] = {"pct": pct, "cost": cost, "rec": rec, "fee": fee, "months": months}
         st.switch_page("views/action.py")
 
@@ -112,7 +116,6 @@ with k[3]:
 
 st.markdown('<div style="height: 0.9rem;"></div>', unsafe_allow_html=True)
 
-# ── 하단 2열 분석 카드: 예시 시안 디자인 그대로 구현 ──
 grid = np.arange(0.5, 100.5, 0.5)
 G = pd.DataFrame([dict(zip(["n", "적중률", "이탈자 커버", "순이익"], sim(N * g / 100))) | {"범위": g} for g in grid])
 best = G.loc[G["순이익"].idxmax()]
@@ -124,7 +127,7 @@ best_df = pd.DataFrame([{
 
 c1, c2 = st.columns([1.22, 1])
 
-# 1) 왼쪽 카드: 범위별 예상 순이익 (시안 스타일 인라인 범례 + 기준선 + 피크 마커)
+# 1) 왼쪽 카드: 범위별 예상 순이익
 with c1, core.card("net"):
     core.title("범위별 예상 순이익", f"최대 상위 {best['범위']:.1f}% · {int(best['n']):,}명 · {money(best['순이익'])}")
 
@@ -147,21 +150,18 @@ with c1, core.card("net"):
         ]
     )
 
-    # 손익분기점 (y = 0) 회색 점선 + 우측 라벨
     zero_df = pd.DataFrame({"y": [0], "x_lbl": [99], "txt": ["손익분기점 (NT$0)"]})
     zero_rule = alt.Chart(zero_df).mark_rule(strokeDash=[4, 4], color="#94A3B8", strokeWidth=1.2).encode(y="y:Q")
     zero_txt = alt.Chart(zero_df).mark_text(align="right", dy=-7, fontSize=11, color="#94A3B8").encode(
         x="x_lbl:Q", y="y:Q", text="txt:N"
     )
 
-    # 현재 설정 범위 (회색 세로 점선 + 하단 라벨)
     now_df = pd.DataFrame({"x": [pct], "y_lbl": [y_min + (y_max - y_min) * 0.05], "txt": [f"현재 설정 ({pct:.1f}%)"]})
     now_rule = alt.Chart(now_df).mark_rule(strokeDash=[4, 3], color="#64748B", strokeWidth=1.6).encode(x="x:Q")
     now_txt = alt.Chart(now_df).mark_text(align="right", dx=-6, fontSize=11, fontWeight="bold", color="#475569").encode(
         x="x:Q", y="y_lbl:Q", text="txt:N"
     )
 
-    # 순이익 최대 범위 (초록 세로 점선 + 초록 점 + 상단 콜아웃)
     peak_rule = alt.Chart(best_df).mark_rule(strokeDash=[3, 3], color="#10B981", strokeWidth=1.6).encode(x="범위:Q")
     peak_pt = alt.Chart(best_df).mark_point(size=140, filled=True, color="#10B981", stroke="#FFFFFF", strokeWidth=2.5).encode(
         x="범위:Q", y="순이익:Q"
@@ -176,9 +176,8 @@ with c1, core.card("net"):
     ).encode(x="범위:Q", y="순이익:Q", text="label:N")
 
     chart = (zero_rule + zero_txt + line + now_rule + now_txt + peak_rule + peak_pt + peak_txt).properties(height=315).configure_view(strokeWidth=0)
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width="stretch")
 
-    # 시안 스타일 인라인 2줄 범례 (그래픽 심볼 직접 렌더링)
     st.markdown(f"""
     <div style="display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; padding-top:8px; margin-top:4px; border-top:1px solid #F1F5F9; font-size:0.82rem; color:#475569;">
       <span style="display:inline-flex; align-items:center; gap:6px;">
@@ -200,11 +199,10 @@ with c1, core.card("net"):
     </div>
     """, unsafe_allow_html=True)
 
-# 2) 오른쪽 카드: 채널별 추천 범위 (시안 스타일 2줄 채널명 + 민트 하이라이트 행 + 하단 회색 안내 박스)
+# 2) 오른쪽 카드: 채널별 추천 범위
 with c2, core.card("acts"):
     core.title("채널별 추천 범위", "채널 비용별 순이익 최대 범위")
     ACTS = [(ic, k, round(fee) if k == "쿠폰" else c) for k, (ic, _, c) in core.CHANNEL.items() if k != "앱 내 배너"]
-
     closest_idx = int(np.argmin([abs(c - cost) for _, _, c in ACTS]))
 
     tr_html = []
@@ -240,6 +238,7 @@ with c2, core.card("acts"):
 
     th_style = "padding:8px 10px 10px 10px; border-bottom:1.5px solid #E2E8F0; color:#475569; font-weight:700; font-size:0.8rem; line-height:1.3;"
     table_html = (
+        '<div style="width:100%; overflow-x:auto;">'
         '<table style="width:100%; border-collapse:collapse; margin-top:4px;">'
         '<thead><tr>'
         f'<th style="{th_style} text-align:left;">채널<br><span style="font-weight:500; color:#64748B;">(1명 비용)</span></th>'
@@ -250,10 +249,10 @@ with c2, core.card("acts"):
         '</tr></thead>'
         f'<tbody>{"".join(tr_html)}</tbody>'
         '</table>'
+        '</div>'
     )
     st.markdown(table_html, unsafe_allow_html=True)
 
-    # 시안 스타일 하단 회색 안내 박스
     st.markdown(f"""
     <div style="margin-top:14px; padding:11px 14px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; font-size:0.8rem; color:#475569; line-height:1.6;">
       <div>• <b style="color:#1E293B;">추천 범위:</b> 비용이 클수록 좁아짐 (이탈 확률 높은 회원만)</div>

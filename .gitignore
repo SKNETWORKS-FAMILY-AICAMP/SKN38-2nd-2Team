@@ -34,3 +34,7 @@ study/
 
 # ── CatBoost 학습 임시 폴더 ──
 catboost_info/
+docs/blocks/
+app/capture_*.py
+app/recapture_action.py
+stay_tune_dashboard_*.md

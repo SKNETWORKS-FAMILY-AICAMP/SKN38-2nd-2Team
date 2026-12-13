@@ -5,9 +5,8 @@ import pandas as pd
 import streamlit as st
 
 TIERS = ["고위험", "중위험", "저위험"]
-FILLS = {"고위험": "#cb415b", "중위험": "#dfa02c", "저위험": "#d3dae2"}
-INKS = {"고위험": "#bb314f", "중위험": "#986000", "저위험": "#192330"}
-
+FILLS = {"고위험": "#EF4F6E", "중위험": "#F5A524", "저위험": "#CBD5E1"}
+INKS = {"고위험": "#C8294D", "중위험": "#F5A524", "저위험": "#5F6F7E"}
 
 def tier_summary(probabilities, tiers):
     scored = pd.DataFrame({"score": probabilities, "tier": tiers})
