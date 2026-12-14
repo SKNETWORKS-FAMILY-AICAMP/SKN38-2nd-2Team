@@ -8,8 +8,8 @@
 > **구독 만료를 앞둔 회원 중 다음 달 떠날 회원을 미리 찾고, 이유와 대응까지 한 화면에서 제시하는 리텐션 의사결정 시스템**
 
 [![Live Demo](https://img.shields.io/badge/Streamlit-Live_Demo-FF4B4B?logo=streamlit&logoColor=white)](https://staytune.streamlit.app)
-[![Preprocessing Report](https://img.shields.io/badge/Docs-%EB%8D%B0%EC%9D%B4%ED%84%B0_%EC%A0%84%EC%B2%98%EB%A6%AC_%EA%B2%B0%EA%B3%BC%EC%84%9C-2EA44F?logo=notion&logoColor=white)](여기에_전처리_결과서_노션_링크)
-[![Training Report](https://img.shields.io/badge/Docs-%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5_%ED%95%99%EC%8A%B5_%EA%B2%B0%EA%B3%BC%EC%84%9C-0969DA?logo=notion&logoColor=white)](여기에_학습_결과서_노션_링크)
+[![Preprocessing Report](https://img.shields.io/badge/Docs-%EB%8D%B0%EC%9D%B4%ED%84%B0_%EC%A0%84%EC%B2%98%EB%A6%AC_%EA%B2%B0%EA%B3%BC%EC%84%9C-2EA44F?logo=notion&logoColor=white)](https://app.notion.com/p/2-4222147b11e48078aca3f6be7137e173?source=copy_link)
+[![Training Report](https://img.shields.io/badge/Docs-%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5_%ED%95%99%EC%8A%B5_%EA%B2%B0%EA%B3%BC%EC%84%9C-0969DA?logo=notion&logoColor=white)](https://app.notion.com/p/2-4352147b11e480d78ec4f850f81cfc06?source=copy_link)
 ![Python](https://img.shields.io/badge/Python-3.10~3.12-3776AB?logo=python&logoColor=white)
 [![Kaggle](https://img.shields.io/badge/Kaggle-KKBox_Churn-20BEFF?logo=kaggle&logoColor=white)](https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge)
 [![Data Drive](https://img.shields.io/badge/Google_Drive-Dataset-4285F4?logo=googledrive&logoColor=white)](https://drive.google.com/drive/folders/1pX51XgOQD7hLYjhG-cV_QiME3BoKvG5Z?usp=drive_link)
@@ -85,7 +85,7 @@ SKN38-2nd-2Team/
 
 ## 3. 데이터
 
-> 📄 **상세 EDA 시각화 및 파생변수 산출식:** [데이터 전처리 결과서 (Notion)](https://app.notion.com/p/43523079c42d80279523d00ac09c622a?source=copy_link)
+> 📄 **상세 EDA 시각화 및 파생변수 산출식:** [데이터 전처리 결과서 (Notion)](https://app.notion.com/p/2-4222147b11e48078aca3f6be7137e173?source=copy_link)
 
 ### 3-1. 데이터 구성 및 분할
 원본 4개 테이블을 회원(`msno`) 1명 = 1행 단위로 집계·병합하고, 누수 차단 기준일을 적용해 10만 명(`train_set.csv`)을 층화 추출함.
@@ -130,7 +130,7 @@ SKN38-2nd-2Team/
 
 ## 4. 모델링 · 평가
 
-> 📄 **상세 학습·튜닝 및 평가·SHAP 분석 과정:** [인공지능 학습 결과서 (Notion)](여기에_학습_결과서_노션_링크_입력)
+> 📄 **상세 학습·튜닝 및 평가·SHAP 분석 과정:** [인공지능 학습 결과서 (Notion)](https://app.notion.com/p/2-4352147b11e480d78ec4f850f81cfc06?source=copy_link)
 
 ### 4-1. 모델 비교 및 최종 선정
 * **검증 조건:** 동일 분할(Train 7만) · 5-fold 층화 CV · Optuna 30회 튜닝
