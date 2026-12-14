@@ -42,7 +42,12 @@ if preset:
 
 with core.controls("act", "발송 대상 · 조건 설정"):
     with st.container(horizontal=True, gap="medium", vertical_alignment="bottom"):
-        tiers = st.segmented_control("위험 등급", ["고위험", "중위험", "저위험", "전체"], default="전체")
+        tiers = st.segmented_control(
+            "위험 등급",
+            ["고위험", "중위험", "저위험", "전체"],
+            default=["전체"],
+            selection_mode="multi",
+        )
         if not tiers:
             st.info("상단에서 [위험 등급]을 하나 이상 선택해 주세요.")
             st.stop()
