@@ -12,6 +12,7 @@
 [![Training Report](https://img.shields.io/badge/Docs-%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5_%ED%95%99%EC%8A%B5_%EA%B2%B0%EA%B3%BC%EC%84%9C-0969DA?logo=notion&logoColor=white)](여기에_학습_결과서_노션_링크)
 ![Python](https://img.shields.io/badge/Python-3.10~3.12-3776AB?logo=python&logoColor=white)
 [![Kaggle](https://img.shields.io/badge/Kaggle-KKBox_Churn-20BEFF?logo=kaggle&logoColor=white)](https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge)
+[![Data Drive](https://img.shields.io/badge/Google_Drive-Dataset-4285F4?logo=googledrive&logoColor=white)](https://drive.google.com/drive/folders/1pX51XgOQD7hLYjhG-cV_QiME3BoKvG5Z?usp=drive_link)
 
 <br>
 
@@ -94,7 +95,7 @@ SKN38-2nd-2Team/
 | **원본 출처** | Kaggle WSDM - KKBox's Churn Prediction (v1) | `train`(정답) · `transactions`(결제) · `user_logs`(청취) · `members_v3`(회원) |
 | **기준일 (누수 차단)** | `2017-01-31` 이전 기록만 집계 | 가입 기간은 `2017-02-01` 기준, 정답 라벨이 판정되는 2월 이후 결제 혼입 차단 |
 | **표본 · 분할** | **100,000명** 층화 추출 → **7 : 3** 분할 | 1차 15만 명 추출 → 회원 정보 미등록 결측(~9%) 제거 → 최종 10만 명 재추출(이탈률 6.60% 유지) → Train 7만 / Test 3만 (`StratifiedKFold` 5-fold 병행) |
-| **보관 · 연동** | 팀 공유 Google Drive (`data/`) 관리 | 용량·약관 정책상 Git 제외, 실행 시 자동 다운로드 (`common/data.py`) |
+| **보관 · 연동** | [Google Drive (data/)](https://drive.google.com/drive/folders/1pX51XgOQD7hLYjhG-cV_QiME3BoKvG5Z?usp=drive_link) | 용량·약관 정책상 Git 제외, 링크 다운로드 또는 common/data.py 자동 로드 |
 
 ### 3-2. EDA 핵심 발견
 * **핵심 이탈 판별 신호:** 자동 갱신 여부(`last_ok_renew`), 요금제 기간(`last_plan_days`), 누적 결제 이력(`tx_cnt`) 등 계약·결제 지표
@@ -226,7 +227,7 @@ SKN38-2nd-2Team/
    ```
 
 2. **데이터 준비 (택 1)**
-   - 팀 공유 Google Drive `data/` 폴더의 `train_set.csv`를 로컬 `data/` 폴더에 저장
+   - [Google Drive](https://drive.google.com/drive/folders/1pX51XgOQD7hLYjhG-cV_QiME3BoKvG5Z?usp=drive_link)에서 전처리 데이터(`train_set.csv`)를 다운로드해 로컬 `data/` 폴더에 저장
    - 또는 환경 변수 · `.streamlit/secrets.toml`에 `DATA_URL` 설정 시 앱 실행 중 자동 다운로드 (`common/data.py`)
 
 3. **대시보드 실행**
