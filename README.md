@@ -8,8 +8,8 @@
 > **구독 만료를 앞둔 회원 중 다음 달 떠날 회원을 미리 찾고, 이유와 대응까지 한 화면에서 제시하는 리텐션 의사결정 시스템**
 
 [![Live Demo](https://img.shields.io/badge/Streamlit-Live_Demo-FF4B4B?logo=streamlit&logoColor=white)](https://staytune.streamlit.app)
-[![Preprocessing Report](https://img.shields.io/badge/Docs-%EB%8D%B0%EC%9D%B4%ED%84%B0_%EC%A0%84%EC%B2%98%EB%A6%AC_%EA%B2%B0%EA%B3%BC%EC%84%9C-2EA44F?logo=notion&logoColor=white)](https://app.notion.com/p/2-4222147b11e48078aca3f6be7137e173?source=copy_link)
-[![Training Report](https://img.shields.io/badge/Docs-%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5_%ED%95%99%EC%8A%B5_%EA%B2%B0%EA%B3%BC%EC%84%9C-0969DA?logo=notion&logoColor=white)](https://app.notion.com/p/2-4352147b11e480d78ec4f850f81cfc06?source=copy_link)
+[![Preprocessing Report](https://img.shields.io/badge/Docs-%EB%8D%B0%EC%9D%B4%ED%84%B0_%EC%A0%84%EC%B2%98%EB%A6%AC_%EA%B2%B0%EA%B3%BC%EC%84%9C-2EA44F?logo=notion&logoColor=white)](https://app.notion.com/p/KKBox-EDA-00e2147b11e4825eb6b1011d99bcf9d1?source=copy_link)
+[![Training Report](https://img.shields.io/badge/Docs-%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5_%ED%95%99%EC%8A%B5_%EA%B2%B0%EA%B3%BC%EC%84%9C-0969DA?logo=notion&logoColor=white)](https://app.notion.com/p/KKBox-EDA-00e2147b11e4825eb6b1011d99bcf9d1?source=copy_link)
 ![Python](https://img.shields.io/badge/Python-3.10~3.12-3776AB?logo=python&logoColor=white)
 [![Kaggle](https://img.shields.io/badge/Kaggle-KKBox_Churn-20BEFF?logo=kaggle&logoColor=white)](https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge)
 [![Data Drive](https://img.shields.io/badge/Google_Drive-Dataset-4285F4?logo=googledrive&logoColor=white)](https://drive.google.com/drive/folders/1pX51XgOQD7hLYjhG-cV_QiME3BoKvG5Z?usp=drive_link)
